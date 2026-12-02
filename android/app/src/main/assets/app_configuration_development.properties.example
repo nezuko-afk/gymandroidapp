@@ -1,0 +1,15 @@
+# Download the real file from the Catalyst console:
+#   gymapp project → Settings → Developer Tools → (Android / Flutter) → your app → Download
+# Save it next to this one as app_configuration_development.properties
+# (and app_configuration_production.properties for release builds).
+# The real files are git-ignored. Shape of the file, for reference:
+clientID=<from console>
+clientSecret=<from console>
+portalID=<from console>
+projectID=83140000000313004
+AccountsPortalDomain=https://accounts.zohoportal.in
+apiBaseURL=https://api.catalyst.zoho.in
+redirectUrl=bulkup
+oauthScopes=ZohoCatalyst.tables.rows.ALL ZohoCatalyst.functions.EXECUTE ZohoCatalyst.files.ALL ZohoCatalyst.cache.ALL
+requestHeaders=
+zcqlParser=v2

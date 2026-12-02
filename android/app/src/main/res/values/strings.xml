@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Catalyst sign-in redirect scheme. Must equal `redirectUrl` in
+         assets/app_configuration_*.properties and the Redirect URL you
+         register for this app in the Catalyst console (bulkup://). -->
+    <string name="url_scheme">bulkup</string>
+</resources>
