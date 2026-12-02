@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme.dart';
+import '../../data/auth.dart';
 import '../../data/providers.dart';
 import '../../widgets/widgets.dart';
 
@@ -81,11 +82,16 @@ class SignInScreen extends ConsumerWidget {
                           dimension: 20,
                           child: CircularProgressIndicator(strokeWidth: 2, color: BColors.limeInk),
                         )
-                      : const Text('Continue with Google or email'),
+                      : const Text('Sign in'),
                 ),
                 const SizedBox(height: 10),
+                OutlinedButton(
+                  onPressed: busy ? null : () => showCreateAccountSheet(context),
+                  child: const Text('Create account'),
+                ),
+                const SizedBox(height: 12),
                 Text(
-                  'Email sign-in uses a one-time code — no password.',
+                  'Sign in with your email and password, or ask for a one-time code on the sign-in page.',
                   style: t.bodySmall,
                   textAlign: TextAlign.center,
                 ),
@@ -94,6 +100,137 @@ class SignInScreen extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Name + email → Catalyst creates the account and emails a link to set a
+/// password. Returns true once the request has gone through.
+Future<bool?> showCreateAccountSheet(BuildContext context) => showModalBottomSheet<bool>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  constraints: const BoxConstraints(maxWidth: 520),
+  builder: (_) => const _CreateAccount(),
+);
+
+class _CreateAccount extends ConsumerStatefulWidget {
+  const _CreateAccount();
+
+  @override
+  ConsumerState<_CreateAccount> createState() => _CreateAccountState();
+}
+
+class _CreateAccountState extends ConsumerState<_CreateAccount> {
+  final _form = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  final _email = TextEditingController();
+  bool _busy = false;
+  String? _error;
+  String? _sentTo;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _email.dispose();
+    super.dispose();
+  }
+
+  static final _emailRe = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
+  Future<void> _submit() async {
+    if (!(_form.currentState?.validate() ?? false)) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final parts = _name.text.trim().split(RegExp(r'\s+'));
+    try {
+      await ref
+          .read(authProvider)
+          .signUp(
+            firstName: parts.first,
+            lastName: parts.length > 1 ? parts.skip(1).join(' ') : null,
+            email: _email.text.trim(),
+          );
+      if (mounted) setState(() => _sentTo = _email.text.trim());
+    } on AuthException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyAuthError(e, signUp: true).message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final sent = _sentTo;
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(20, 4, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+      child: sent != null
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Icon(Icons.mark_email_read_outlined, color: BColors.lime, size: 40),
+                const SizedBox(height: 12),
+                Text('Check your email', style: t.titleLarge, textAlign: TextAlign.center),
+                const SizedBox(height: 8),
+                Text(
+                  'We sent a link to $sent. Open it to set your password, then come back and tap Sign in.',
+                  style: t.bodyMedium?.copyWith(color: BColors.muted, height: 1.4),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 20),
+                FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Got it')),
+              ],
+            )
+          : Form(
+              key: _form,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('Create account', style: t.titleLarge),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _name,
+                    autofocus: true,
+                    textCapitalization: TextCapitalization.words,
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(labelText: 'Your name'),
+                    validator: (v) => (v ?? '').trim().isEmpty ? 'Enter your name' : null,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _email,
+                    keyboardType: TextInputType.emailAddress,
+                    autocorrect: false,
+                    textInputAction: TextInputAction.done,
+                    onFieldSubmitted: (_) => _submit(),
+                    decoration: const InputDecoration(labelText: 'Email'),
+                    validator: (v) => _emailRe.hasMatch((v ?? '').trim()) ? null : 'Enter a valid email',
+                  ),
+                  if (_error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(_error!, style: const TextStyle(color: BColors.danger)),
+                    ),
+                  const SizedBox(height: 20),
+                  FilledButton(
+                    onPressed: _busy ? null : _submit,
+                    child: _busy
+                        ? const SizedBox.square(
+                            dimension: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: BColors.limeInk),
+                          )
+                        : const Text('Create account'),
+                  ),
+                ],
+              ),
+            ),
     );
   }
 }

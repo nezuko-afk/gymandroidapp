@@ -223,7 +223,8 @@ class _FoodRow extends StatelessWidget {
               padding: EdgeInsets.only(right: 8),
               child: Icon(Icons.bolt, color: BColors.lime, size: 18),
             ),
-          Text('${food.protein100.round()}g P', style: Theme.of(context).textTheme.bodySmall),
+          // Same portion as the kcal on the left, so the two agree.
+          Text('${trimNum(food.macrosFor(u?.grams ?? 100).protein)}g P', style: Theme.of(context).textTheme.bodySmall),
         ],
       ),
     );
@@ -318,7 +319,7 @@ class _PortionPickerState extends ConsumerState<_PortionPicker> {
                         child: Text(trimNum(_qty), style: t.headlineMedium),
                       ),
                       Text(
-                        _unit.unit == 'g' ? 'grams' : '${_unit.unit} (${trimNum(_grams)} g)',
+                        _unit.unit == 'g' ? 'grams' : '${unitFor(_qty, _unit.unit)} (${trimNum(_grams)} g)',
                         style: t.bodySmall,
                         textAlign: TextAlign.center,
                       ),
@@ -422,10 +423,7 @@ class _EditLog extends ConsumerWidget {
     padding: const EdgeInsets.only(top: 8),
     child: TextButton.icon(
       style: TextButton.styleFrom(foregroundColor: BColors.danger),
-      onPressed: () async {
-        await repo.deleteLog(log.clientId);
-        if (context.mounted) Navigator.pop(context);
-      },
+      onPressed: () => _deleteWithUndo(context, repo, log),
       icon: const Icon(Icons.delete_outline),
       label: const Text('Remove entry'),
     ),
@@ -448,14 +446,26 @@ class _DeleteOnly extends ConsumerWidget {
         Text('Connect to the internet to change this portion.', style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 20),
         OutlinedButton.icon(
-          onPressed: () async {
-            await ref.read(repoProvider).deleteLog(log.clientId);
-            if (context.mounted) Navigator.pop(context);
-          },
+          onPressed: () => _deleteWithUndo(context, ref.read(repoProvider), log),
           icon: const Icon(Icons.delete_outline, color: BColors.danger),
           label: const Text('Remove entry'),
         ),
       ],
     ),
   );
+}
+
+/// Removes the entry, closes the sheet and offers Undo for a few seconds.
+Future<void> _deleteWithUndo(BuildContext context, Repository repo, MealLog log) async {
+  final messenger = ScaffoldMessenger.of(context);
+  await repo.deleteLog(log.clientId);
+  if (context.mounted) Navigator.pop(context);
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text('Removed ${log.foodName}'),
+        action: SnackBarAction(label: 'Undo', onPressed: () => repo.restoreLog(log)),
+      ),
+    );
 }

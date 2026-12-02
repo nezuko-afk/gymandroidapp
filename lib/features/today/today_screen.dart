@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,6 +19,18 @@ class TodayScreen extends ConsumerStatefulWidget {
 }
 
 class _TodayScreenState extends ConsumerState<TodayScreen> {
+  // Hidden while scrolling down so it never sits on a "+" or a kcal figure.
+  bool _fabVisible = true;
+
+  bool _onScroll(UserScrollNotification n) {
+    final atEnd = n.metrics.pixels >= n.metrics.maxScrollExtent - 4;
+    final show = n.direction == ScrollDirection.forward || atEnd || n.metrics.pixels <= 0;
+    final hide = n.direction == ScrollDirection.reverse && !atEnd;
+    if (show && !_fabVisible) setState(() => _fabVisible = true);
+    if (hide && _fabVisible) setState(() => _fabVisible = false);
+    return false;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -44,46 +57,53 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
           color: BColors.limeInk,
           backgroundColor: BColors.lime,
           onRefresh: () => ref.read(syncProvider.notifier).refreshDay(date),
-          child: ListView(
-            padding: pagePadding(context, bottom: 110),
-            children: [
-              _Header(name: profile?['name'] as String?, date: date),
-              const SizedBox(height: 18),
-              _WeekStrip(selected: date),
-              const SizedBox(height: 18),
-              _SummaryCard(total: total, targets: targets),
-              SectionHeader(isToday ? "Today's meals" : 'Meals', trailing: Text('${logs.length} items')),
-              for (final s in slots) ...[
-                _SlotCard(
-                  name: s.name,
-                  time: s.timeHhmm,
-                  items: logs.where((l) => l.slotId == s.id).toList(),
-                  highlight: isToday && _isCurrentSlot(slots, s),
-                  onAdd: () => showAddFoodSheet(context, date: date, slotId: s.id),
-                ),
-                const SizedBox(height: 10),
+          child: NotificationListener<UserScrollNotification>(
+            onNotification: _onScroll,
+            child: ListView(
+              padding: pagePadding(context, bottom: 110),
+              children: [
+                _Header(name: profile?['name'] as String?, date: date),
+                const SizedBox(height: 18),
+                _WeekStrip(selected: date),
+                const SizedBox(height: 18),
+                _SummaryCard(total: total, targets: targets, seed: Ist.parseDate(date).day + logs.length),
+                SectionHeader(isToday ? "Today's meals" : 'Meals', trailing: Text(countLabel(logs.length, 'item'))),
+                for (final s in slots) ...[
+                  _SlotCard(
+                    name: s.name,
+                    time: s.timeHhmm,
+                    items: logs.where((l) => l.slotId == s.id).toList(),
+                    highlight: isToday && _isCurrentSlot(slots, s),
+                    onAdd: () => showAddFoodSheet(context, date: date, slotId: s.id),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                if (logs.any((l) => l.slotId == null || !slots.any((s) => s.id == l.slotId)))
+                  _SlotCard(
+                    name: 'Other',
+                    time: null,
+                    items: logs.where((l) => l.slotId == null || !slots.any((s) => s.id == l.slotId)).toList(),
+                    onAdd: () => showAddFoodSheet(context, date: date),
+                  ),
               ],
-              if (logs.any((l) => l.slotId == null || !slots.any((s) => s.id == l.slotId)))
-                _SlotCard(
-                  name: 'Other',
-                  time: null,
-                  items: logs.where((l) => l.slotId == null || !slots.any((s) => s.id == l.slotId)).toList(),
-                  onAdd: () => showAddFoodSheet(context, date: date),
-                ),
-            ],
+            ),
           ),
         ),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        // Round "+" on small phones / large text, so it doesn't cover content.
-        tooltip: 'Log food',
-        isExtended: MediaQuery.sizeOf(context).width >= 360 && MediaQuery.textScalerOf(context).scale(1) < 1.2,
-        backgroundColor: BColors.lime,
-        foregroundColor: BColors.limeInk,
-        shape: const StadiumBorder(),
-        onPressed: () => showAddFoodSheet(context, date: date, slotId: isToday ? _currentSlotId(slots) : null),
-        icon: const Icon(Icons.add),
-        label: const Text('Log food', style: TextStyle(fontWeight: FontWeight.w700)),
+      floatingActionButton: AnimatedSlide(
+        offset: _fabVisible ? Offset.zero : const Offset(0, 2),
+        duration: const Duration(milliseconds: 200),
+        child: FloatingActionButton.extended(
+          // Round "+" on small phones / large text, so it doesn't cover content.
+          tooltip: 'Log food',
+          isExtended: MediaQuery.sizeOf(context).width >= 360 && MediaQuery.textScalerOf(context).scale(1) < 1.2,
+          backgroundColor: BColors.lime,
+          foregroundColor: BColors.limeInk,
+          shape: const StadiumBorder(),
+          onPressed: () => showAddFoodSheet(context, date: date, slotId: isToday ? _currentSlotId(slots) : null),
+          icon: const Icon(Icons.add),
+          label: const Text('Log food', style: TextStyle(fontWeight: FontWeight.w700)),
+        ),
       ),
     );
   }
@@ -207,9 +227,10 @@ class _WeekStrip extends ConsumerWidget {
 }
 
 class _SummaryCard extends StatelessWidget {
-  const _SummaryCard({required this.total, required this.targets});
+  const _SummaryCard({required this.total, required this.targets, this.seed = 0});
   final Macros total;
   final Targets? targets;
+  final int seed; // changes the suggestion day to day and as food is logged
 
   @override
   Widget build(BuildContext context) {
@@ -254,7 +275,7 @@ class _SummaryCard extends StatelessWidget {
                   const SizedBox(height: 10),
                   if (left != null && left > 0)
                     Text(
-                      _nudge(left),
+                      nudge(left, seed),
                       textAlign: stacked ? TextAlign.center : TextAlign.start,
                       style: t.bodySmall?.copyWith(color: BColors.text.withValues(alpha: 0.8), height: 1.35),
                     ),
@@ -294,14 +315,30 @@ class _SummaryCard extends StatelessWidget {
       ),
     );
   }
+}
 
-  /// A concrete, low-effort way to close the gap — for low appetites.
-  static String _nudge(int left) {
-    if (left >= 900) return 'Big gap — try a banana-peanut-butter shake (~600 kcal) between meals.';
-    if (left >= 400) return 'A handful of peanuts + a glass of milk is ~400 kcal.';
-    if (left >= 150) return 'Almost there — a spoon of ghee on dal or 2 eggs closes it.';
-    return 'Nearly done for the day.';
-  }
+/// A concrete, low-effort way to close the gap — for low appetites. Several
+/// options per gap size so it doesn't read the same all day.
+String nudge(int left, [int seed = 0]) {
+  const big = [
+    'Big gap — a banana-peanut-butter shake (~600 kcal) between meals is the easiest win.',
+    'Big gap — 2 parathas with ghee and curd add ~700 kcal.',
+    'Big gap — a glass of full-fat milk with 2 tbsp peanut butter and oats is ~650 kcal.',
+    'Big gap — paneer bhurji with 2 rotis covers ~600 kcal.',
+  ];
+  const mid = [
+    'A handful of peanuts + a glass of milk is ~400 kcal.',
+    'Poha with peanuts and a banana is ~450 kcal.',
+    'Dates and a handful of almonds with milk is ~400 kcal.',
+    '3 boiled eggs and a slice of bread with butter is ~400 kcal.',
+  ];
+  const small = [
+    'Almost there — a spoon of ghee on dal or 2 eggs closes it.',
+    'Almost there — a banana or a glass of lassi closes it.',
+    'Almost there — a handful of cashews closes it.',
+  ];
+  final list = left >= 900 ? big : (left >= 400 ? mid : (left >= 150 ? small : const ['Nearly done for the day.']));
+  return list[seed.abs() % list.length];
 }
 
 class _SlotCard extends StatelessWidget {
@@ -383,7 +420,7 @@ class _LogRow extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     final portion = log.unit == null || log.unit == 'g' || log.qty == null
         ? '${trimNum(log.grams)} g'
-        : '${trimNum(log.qty!)} ${log.unit}';
+        : '${trimNum(log.qty!)} ${unitFor(log.qty!, log.unit!)}';
     return InkWell(
       onTap: () => showEditLogSheet(context, log),
       child: Padding(

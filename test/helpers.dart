@@ -26,6 +26,18 @@ class FakeAuth implements AuthService {
   Future<void> signOut() async => signedIn = false;
   @override
   Future<String?> accessToken() async => signedIn ? 'test-token' : null;
+
+  final signUps = <String>[];
+  Object? signUpError;
+  @override
+  Future<void> signUp({required String firstName, required String email, String? lastName}) async {
+    if (signUpError != null) throw signUpError!;
+    signUps.add(email);
+  }
+
+  String? email = 'pritam@example.com';
+  @override
+  Future<String?> currentEmail() async => signedIn ? email : null;
 }
 
 /// A scriptable stand-in for bulkup_api. Records every request.

@@ -20,6 +20,7 @@ class ProfileScreen extends ConsumerWidget {
     final tg = ref.watch(targetsProvider);
     final weight = me?['latest_weight_kg'];
     final pending = ref.watch(pendingCountProvider).value ?? 0;
+    final email = ref.watch(currentEmailProvider).value;
 
     return Scaffold(
       body: SafeArea(
@@ -52,6 +53,8 @@ class ProfileScreen extends ConsumerWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
+                        if (email != null && email.isNotEmpty)
+                          Text(email, style: t.bodySmall, maxLines: 1, overflow: TextOverflow.ellipsis),
                         const SizedBox(height: 4),
                         Wrap(
                           runSpacing: 6,

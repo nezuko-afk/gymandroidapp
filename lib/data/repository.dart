@@ -208,6 +208,14 @@ class Repository {
     MealLogsCompanion(deleted: const Value(true), dirty: const Value(true), updatedAt: Value(Ist.stamp())),
   );
 
+  /// Puts back an entry removed by [deleteLog], even if the removal has
+  /// already synced (the server re-creates it from the same client id).
+  Future<void> restoreLog(MealLog log) => db
+      .into(db.mealLogs)
+      .insertOnConflictUpdate(
+        log.copyWith(deleted: false, dirty: true, updatedAt: Ist.stamp(), syncError: const Value(null)),
+      );
+
   // ---------------- sync ----------------
 
   /// Pushes dirty rows to POST /sync. Concurrent calls share one run.

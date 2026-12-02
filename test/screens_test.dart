@@ -78,6 +78,7 @@ void main() {
           ProviderScope(
             overrides: [
               authProvider.overrideWithValue(auth),
+              onlineEventsProvider.overrideWithValue(const Stream.empty()),
               dbProvider.overrideWithValue(db),
               apiProvider.overrideWithValue(server.api()),
             ],
@@ -87,8 +88,8 @@ void main() {
         await settle(tester);
 
         // 1. Sign-in
-        expect(find.text('Continue with Google or email'), findsOneWidget);
-        await tapOn(tester, find.text('Continue with Google or email'));
+        expect(find.text('Sign in'), findsOneWidget);
+        await tapOn(tester, find.text('Sign in'));
 
         // 2. Onboarding: no profile yet (GET /me → 404)
         expect(find.text('About you'), findsOneWidget);
@@ -137,6 +138,10 @@ void main() {
         );
         expect(find.textContaining('Peanut butter'), findsWidgets);
 
+        // The FAB steps aside while scrolling down (BUG-05) and returns on the way up.
+        await tester.drag(find.byType(Scrollable).hitTestable().first, const Offset(0, 3000));
+        await settle(tester);
+
         // 5. Add-food sheet → search → portion picker
         await tapOn(tester, find.byTooltip('Log food'));
         await tester.enterText(find.byType(TextField).last, 'dal');
@@ -148,6 +153,11 @@ void main() {
         await tapOn(tester, add);
 
         // 6. Edit sheet for an existing entry
+        // List is back at the top after the FAB check; scroll to the entry.
+        for (var i = 0; i < 30 && find.text('Toor dal (cooked)').evaluate().isEmpty; i++) {
+          await tester.drag(find.byType(Scrollable).hitTestable().first, const Offset(0, -150));
+          await tester.pumpAndSettle();
+        }
         await tapOn(tester, find.text('Toor dal (cooked)').first);
         expect(find.text('Remove entry'), findsOneWidget);
         await tester.tapAt(const Offset(5, 5)); // dismiss

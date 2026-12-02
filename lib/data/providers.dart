@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/clock.dart';
@@ -55,7 +57,7 @@ class SessionController extends Notifier<SessionState> {
       }
       await _resolveProfile();
     } catch (e) {
-      state = SessionState(Phase.signedOut, '$e');
+      state = SessionState(Phase.signedOut, friendlyAuthError(e).message);
     }
   }
 
@@ -84,12 +86,13 @@ class SessionController extends Notifier<SessionState> {
     try {
       await _auth.signIn();
       if (!await _auth.isSignedIn()) {
-        state = const SessionState(Phase.signedOut, 'Sign-in was cancelled.');
+        state = const SessionState(Phase.signedOut); // closed the page: nothing to report
         return;
       }
       await _resolveProfile();
     } catch (e) {
-      state = SessionState(Phase.signedOut, 'Sign-in failed: $e');
+      final f = friendlyAuthError(e);
+      state = SessionState(Phase.signedOut, f.cancelled ? null : f.message);
     }
   }
 
@@ -139,10 +142,20 @@ final loggedDatesProvider = StreamProvider.family(
 
 // ---------------- sync ----------------
 
+/// Emits true when the phone regains any network. Overridden in tests.
+final onlineEventsProvider = Provider<Stream<bool>>(
+  (ref) => Connectivity().onConnectivityChanged.map((r) => r.any((c) => c != ConnectivityResult.none)),
+);
+
+final currentEmailProvider = FutureProvider<String?>((ref) async {
+  ref.watch(sessionProvider.select((s) => s.phase));
+  return ref.read(authProvider).currentEmail();
+});
+
 enum SyncStatus { idle, syncing, offline, error }
 
 /// Pushes pending entries shortly after each change, every few minutes,
-/// and whenever the app comes back to the foreground.
+/// when the network comes back, and whenever the app returns to the foreground.
 class SyncController extends Notifier<SyncStatus> {
   Timer? _debounce;
   Timer? _periodic;
@@ -153,9 +166,15 @@ class SyncController extends Notifier<SyncStatus> {
     ref.listen(pendingCountProvider, (_, next) {
       if ((next.value ?? 0) > 0) schedule();
     });
+    // Back online: push what was logged offline right away (after a short
+    // pause so DNS/radio settle).
+    final online = ref.read(onlineEventsProvider).listen((up) {
+      if (up && state != SyncStatus.syncing) schedule(const Duration(seconds: 3));
+    });
     ref.onDispose(() {
       _debounce?.cancel();
       _periodic?.cancel();
+      online.cancel();
     });
     return SyncStatus.idle;
   }

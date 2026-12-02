@@ -205,6 +205,7 @@ void main() {
       ProviderScope(
         overrides: [
           authProvider.overrideWithValue(auth),
+          onlineEventsProvider.overrideWithValue(const Stream.empty()),
           dbProvider.overrideWithValue(db),
           apiProvider.overrideWithValue(server.api()),
         ],
@@ -216,7 +217,7 @@ void main() {
 
     // Onboarding (server says no profile yet)
     server.routes.remove('GET /me');
-    await tapOn(tester, find.text('Continue with Google or email'));
+    await tapOn(tester, find.text('Sign in'));
     await tapOn(tester, find.text('Select date'));
     await tapOn(tester, find.text('OK'));
     await tapOn(tester, find.text('Continue'));
@@ -238,6 +239,8 @@ void main() {
     await settle(tester);
     await expectLater(find.byType(BulkUpApp), matchesGoldenFile('../docs/screenshots/5-today-meals.png'));
 
+    await tester.drag(find.byType(Scrollable).hitTestable().first, const Offset(0, 3000));
+    await settle(tester);
     await tapOn(tester, find.byTooltip('Log food'));
     await tester.enterText(find.byType(TextField).last, 'dal');
     await tester.pump(const Duration(milliseconds: 400));

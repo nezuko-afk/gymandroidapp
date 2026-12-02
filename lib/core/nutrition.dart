@@ -43,3 +43,14 @@ String? asIdOrNull(Object? v) => (v == null || '$v'.isEmpty) ? null : '$v';
 
 /// Formats grams/units for display: 1 → "1", 1.5 → "1.5".
 String trimNum(num v) => v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(1);
+
+/// "1 item" / "2 items".
+String countLabel(int n, String one, [String? many]) => '$n ${n == 1 ? one : (many ?? '${one}s')}';
+
+/// Unit name agreeing with the quantity: 1 cube, 2 cubes, 1.5 katoris, 3 tbsp.
+String unitFor(num qty, String unit) {
+  const invariant = {'g', 'kg', 'ml', 'l', 'tbsp', 'tsp', 'oz'};
+  if (qty == 1 || invariant.contains(unit) || unit.isEmpty) return unit;
+  if (RegExp(r'(s|sh|ch|x)$').hasMatch(unit)) return '${unit}es';
+  return '${unit}s';
+}
