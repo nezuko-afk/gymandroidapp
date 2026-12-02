@@ -134,6 +134,8 @@ ThemeData buildTheme() {
     snackBarTheme: const SnackBarThemeData(
       backgroundColor: BColors.surfaceHigh,
       contentTextStyle: TextStyle(fontFamily: _font, color: BColors.text),
+      // Actions such as Undo must stand out against the dark snackbar.
+      actionTextColor: BColors.lime,
       behavior: SnackBarBehavior.floating,
     ),
     dividerTheme: const DividerThemeData(color: BColors.outline, thickness: 1, space: 1),

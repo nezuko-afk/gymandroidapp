@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:bulkup/core/clock.dart';
 import 'package:bulkup/core/nutrition.dart';
+import 'package:bulkup/core/theme.dart';
 import 'package:bulkup/data/auth.dart';
 import 'package:bulkup/data/db.dart';
 import 'package:bulkup/data/providers.dart';
@@ -201,5 +202,34 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('That email already has an account. Sign in instead.'), findsOneWidget);
     });
+  });
+
+  testWidgets('BUG-10 snackbar Undo is lime on the dark snackbar', (tester) async {
+    late BuildContext ctx;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(),
+        home: Scaffold(
+          body: Builder(
+            builder: (c) {
+              ctx = c;
+              return const SizedBox();
+            },
+          ),
+        ),
+      ),
+    );
+    ScaffoldMessenger.of(ctx).showSnackBar(
+      SnackBar(
+        content: const Text('Removed'),
+        action: SnackBarAction(label: 'Undo', onPressed: () {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final text = tester.widget<Text>(find.text('Undo'));
+    final style = DefaultTextStyle.of(tester.element(find.text('Undo'))).style.merge(text.style);
+    final btn = tester.widget<TextButton>(find.ancestor(of: find.text('Undo'), matching: find.byType(TextButton)));
+    final fg = btn.style?.foregroundColor?.resolve({}) ?? style.color;
+    expect(fg, BColors.lime);
   });
 }
