@@ -59,6 +59,70 @@ class MealLogs extends Table {
   Set<Column> get primaryKey => {clientId};
 }
 
+/// The exercise catalogue, cached from GET /exercises.
+class Exercises extends Table {
+  TextColumn get id => text()(); // server ROWID
+  TextColumn get name => text()();
+  TextColumn get muscleGroup => text().withDefault(const Constant(''))();
+  TextColumn get equipment => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// A gym session. `endedAt` is null while it is in progress.
+/// `rev` bumps on every local write so sync only clears what it sent.
+class WorkoutSessions extends Table {
+  TextColumn get clientId => text()();
+  TextColumn get startedAt => text()(); // YYYY-MM-DD HH:mm:ss (IST)
+  TextColumn get endedAt => text().nullable()();
+  TextColumn get notes => text().nullable()();
+  IntColumn get rev => integer().withDefault(const Constant(0))();
+  BoolColumn get dirty => boolean().withDefault(const Constant(true))();
+  BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column> get primaryKey => {clientId};
+}
+
+class WorkoutSets extends Table {
+  TextColumn get clientId => text()();
+  TextColumn get sessionClientId => text()();
+  TextColumn get exerciseId => text()();
+  TextColumn get exerciseName => text()();
+  IntColumn get setNo => integer()();
+  IntColumn get reps => integer()();
+  RealColumn get weightKg => real()();
+  TextColumn get setType => text().withDefault(const Constant('normal'))();
+
+  /// Logging order within the session (microseconds since epoch).
+  IntColumn get seq => integer()();
+  IntColumn get rev => integer().withDefault(const Constant(0))();
+  BoolColumn get dirty => boolean().withDefault(const Constant(true))();
+  BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+  TextColumn get syncError => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {clientId};
+}
+
+/// One row of the workout history list.
+class SessionSummary {
+  final String clientId, startedAt;
+  final String? endedAt;
+  final int sets;
+  final double volumeKg;
+  final List<String> exercises;
+  const SessionSummary({
+    required this.clientId,
+    required this.startedAt,
+    required this.endedAt,
+    required this.sets,
+    required this.volumeKg,
+    required this.exercises,
+  });
+}
+
 /// Small JSON blobs: the /me payload (profile, targets, latest weight).
 class Kv extends Table {
   TextColumn get key => text()();
@@ -68,12 +132,23 @@ class Kv extends Table {
   Set<Column> get primaryKey => {key};
 }
 
-@DriftDatabase(tables: [Foods, Slots, MealLogs, Kv])
+@DriftDatabase(tables: [Foods, Slots, MealLogs, Kv, Exercises, WorkoutSessions, WorkoutSets])
 class AppDb extends _$AppDb {
   AppDb([QueryExecutor? e]) : super(e ?? driftDatabase(name: 'bulkup'));
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        await m.createTable(exercises);
+        await m.createTable(workoutSessions);
+        await m.createTable(workoutSets);
+      }
+    },
+  );
 
   // ---- key/value ----
   Future<Map<String, dynamic>?> readJson(String key) async {
@@ -95,14 +170,13 @@ class AppDb extends _$AppDb {
             ..orderBy([(t) => OrderingTerm.asc(t.updatedAt)]))
           .watch();
 
-  Stream<int> watchPendingCount() {
-    final c = mealLogs.clientId.count();
-    return (selectOnly(mealLogs)
-          ..addColumns([c])
-          ..where(mealLogs.dirty.equals(true)))
-        .map((r) => r.read(c) ?? 0)
-        .watchSingle();
-  }
+  /// Unsynced rows across meal logs and workouts.
+  Stream<int> watchPendingCount() => customSelect(
+    'SELECT (SELECT COUNT(*) FROM meal_logs WHERE dirty = 1)'
+    ' + (SELECT COUNT(*) FROM workout_sessions WHERE dirty = 1)'
+    ' + (SELECT COUNT(*) FROM workout_sets WHERE dirty = 1) AS c',
+    readsFrom: {mealLogs, workoutSessions, workoutSets},
+  ).map((r) => r.read<int>('c')).watchSingle();
 
   Future<List<MealLog>> pending({int limit = 500}) =>
       (select(mealLogs)
@@ -122,6 +196,49 @@ class AppDb extends _$AppDb {
       );
     return q.map((r) => r.read(mealLogs.logDate)!).watch().map((l) => l.toSet());
   }
+
+  // ---- workouts ----
+  Stream<WorkoutSession?> watchActiveSession() =>
+      (select(workoutSessions)
+            ..where((t) => t.endedAt.isNull() & t.deleted.equals(false))
+            ..orderBy([(t) => OrderingTerm.desc(t.startedAt)])
+            ..limit(1))
+          .watchSingleOrNull();
+
+  Stream<List<WorkoutSet>> watchSets(String sessionClientId) =>
+      (select(workoutSets)
+            ..where((t) => t.sessionClientId.equals(sessionClientId) & t.deleted.equals(false))
+            ..orderBy([(t) => OrderingTerm.asc(t.seq)]))
+          .watch();
+
+  Future<List<WorkoutSet>> setsOf(String sessionClientId) =>
+      (select(workoutSets)
+            ..where((t) => t.sessionClientId.equals(sessionClientId) & t.deleted.equals(false))
+            ..orderBy([(t) => OrderingTerm.asc(t.seq)]))
+          .get();
+
+  /// Finished sessions, newest first, with set count, volume and exercises.
+  Stream<List<SessionSummary>> watchHistory({int limit = 50}) =>
+      customSelect(
+        'SELECT s.client_id, s.started_at, s.ended_at, COUNT(w.client_id) AS n, '
+        "COALESCE(SUM(CASE WHEN w.set_type != 'warmup' THEN w.reps * w.weight_kg ELSE 0 END), 0) AS vol, "
+        "COALESCE(GROUP_CONCAT(DISTINCT w.exercise_name), '') AS names "
+        'FROM workout_sessions s LEFT JOIN workout_sets w ON w.session_client_id = s.client_id AND w.deleted = 0 '
+        'WHERE s.deleted = 0 AND s.ended_at IS NOT NULL '
+        'GROUP BY s.client_id ORDER BY s.started_at DESC LIMIT ?',
+        variables: [Variable.withInt(limit)],
+        readsFrom: {workoutSessions, workoutSets},
+      ).map((r) {
+        final names = r.read<String>('names');
+        return SessionSummary(
+          clientId: r.read<String>('client_id'),
+          startedAt: r.read<String>('started_at'),
+          endedAt: r.read<String?>('ended_at'),
+          sets: r.read<int>('n'),
+          volumeKg: r.read<double>('vol'),
+          exercises: names.isEmpty ? const [] : names.split(','),
+        );
+      }).watch();
 
   Future<void> wipe() => transaction(() async {
     for (final t in allTables) {

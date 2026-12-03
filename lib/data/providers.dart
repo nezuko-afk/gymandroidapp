@@ -201,6 +201,17 @@ class SyncController extends Notifier<SyncStatus> {
     }
   }
 
+  /// Push, then pull recent workouts from the server.
+  Future<void> refreshWorkouts() async {
+    await syncNow();
+    if (state == SyncStatus.offline) return;
+    try {
+      await ref.read(repoProvider).pullWorkouts();
+    } on ApiException catch (e) {
+      if (e.isOffline) state = SyncStatus.offline;
+    }
+  }
+
   /// Push, then pull the given day from the server.
   Future<void> refreshDay(String date) async {
     await syncNow();
@@ -214,3 +225,15 @@ class SyncController extends Notifier<SyncStatus> {
 }
 
 final syncProvider = NotifierProvider<SyncController, SyncStatus>(SyncController.new);
+
+// ---------------- workouts ----------------
+
+final activeSessionProvider = StreamProvider<WorkoutSession?>((ref) => ref.watch(repoProvider).watchActiveSession());
+
+final sessionSetsProvider = StreamProvider.family(
+  (ref, String sessionClientId) => ref.watch(repoProvider).watchSets(sessionClientId),
+);
+
+final historyProvider = StreamProvider<List<SessionSummary>>((ref) => ref.watch(repoProvider).watchHistory());
+
+final exercisesProvider = FutureProvider<List<Exercise>>((ref) => ref.watch(repoProvider).exercises());

@@ -9,6 +9,7 @@ import 'features/onboarding/onboarding_screen.dart';
 import 'features/profile/profile_screen.dart';
 import 'features/shell/shell.dart';
 import 'features/today/today_screen.dart';
+import 'features/train/train_screen.dart';
 
 /// Re-runs router redirects whenever the session phase changes.
 class _SessionListenable extends ChangeNotifier {
@@ -47,20 +48,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [GoRoute(path: '/today', builder: (_, _) => const TodayScreen())],
           ),
           StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/train',
-                builder: (_, _) => const ComingSoon(
-                  title: 'Train',
-                  blurb: 'Log sets fast between rest periods — even with no signal in the gym basement.',
-                  points: [
-                    'Start a session and log sets in two taps',
-                    '69 exercises with your last weight pre-filled',
-                    'Warm-up sets kept out of your volume',
-                  ],
-                ),
-              ),
-            ],
+            routes: [GoRoute(path: '/train', builder: (_, _) => const TrainScreen())],
           ),
           StatefulShellBranch(
             routes: [

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
@@ -216,6 +217,284 @@ class Repository {
         log.copyWith(deleted: false, dirty: true, updatedAt: Ist.stamp(), syncError: const Value(null)),
       );
 
+  // ---------------- workouts ----------------
+
+  /// The exercise catalogue; fetched once and cached for offline use.
+  Future<List<Exercise>> exercises({bool refresh = false}) async {
+    final local = await (db.select(db.exercises)..orderBy([(e) => OrderingTerm.asc(e.name)])).get();
+    if (local.isNotEmpty && !refresh) return local;
+    try {
+      final res = await api.get('/exercises') as Map<String, dynamic>;
+      final list = (res['exercises'] as List).cast<Map<String, dynamic>>().map(
+        (j) => Exercise(
+          id: '${j['ROWID']}',
+          name: '${j['name']}',
+          muscleGroup: '${j['muscle_group'] ?? ''}',
+          equipment: j['equipment'] as String?,
+        ),
+      );
+      await db.batch((b) => b.insertAllOnConflictUpdate(db.exercises, list.toList()));
+      return await (db.select(db.exercises)..orderBy([(e) => OrderingTerm.asc(e.name)])).get();
+    } on ApiException {
+      if (local.isNotEmpty) return local;
+      rethrow;
+    }
+  }
+
+  Stream<WorkoutSession?> watchActiveSession() => db.watchActiveSession();
+  Stream<List<WorkoutSet>> watchSets(String sessionClientId) => db.watchSets(sessionClientId);
+  Stream<List<SessionSummary>> watchHistory() => db.watchHistory();
+
+  Future<WorkoutSession?> sessionById(String clientId) =>
+      (db.select(db.workoutSessions)..where((t) => t.clientId.equals(clientId))).getSingleOrNull();
+
+  /// Starts a session, or returns the one already in progress.
+  Future<String> startSession() async {
+    final active = await db.watchActiveSession().first;
+    if (active != null) return active.clientId;
+    final id = _uuid.v4();
+    await db.into(db.workoutSessions).insert(WorkoutSessionsCompanion.insert(clientId: id, startedAt: Ist.stamp()));
+    return id;
+  }
+
+  Future<void> _touchSession(String id, WorkoutSessionsCompanion c) async {
+    final cur = await sessionById(id);
+    if (cur == null) return;
+    await (db.update(
+      db.workoutSessions,
+    )..where((t) => t.clientId.equals(id))).write(c.copyWith(rev: Value(cur.rev + 1), dirty: const Value(true)));
+  }
+
+  /// Ends the session. An empty session is thrown away instead.
+  Future<void> finishSession(String id) async {
+    if ((await db.setsOf(id)).isEmpty) return discardSession(id);
+    await _touchSession(id, WorkoutSessionsCompanion(endedAt: Value(Ist.stamp())));
+  }
+
+  /// Deletes a session and its sets (in progress or from history).
+  Future<void> discardSession(String id) => db.transaction(() async {
+    final sets = await (db.select(db.workoutSets)..where((t) => t.sessionClientId.equals(id))).get();
+    for (final st in sets) {
+      await (db.update(db.workoutSets)..where((t) => t.clientId.equals(st.clientId))).write(
+        WorkoutSetsCompanion(deleted: const Value(true), dirty: const Value(true), rev: Value(st.rev + 1)),
+      );
+    }
+    await _touchSession(id, const WorkoutSessionsCompanion(deleted: Value(true)));
+  });
+
+  Future<void> addSet({
+    required String sessionClientId,
+    required Exercise exercise,
+    required int reps,
+    required double weightKg,
+    String setType = 'normal',
+  }) async {
+    final same = (await db.setsOf(sessionClientId)).where((x) => x.exerciseId == exercise.id);
+    await db
+        .into(db.workoutSets)
+        .insert(
+          WorkoutSetsCompanion.insert(
+            clientId: _uuid.v4(),
+            sessionClientId: sessionClientId,
+            exerciseId: exercise.id,
+            exerciseName: exercise.name,
+            setNo: min(same.length + 1, 100),
+            reps: reps,
+            weightKg: weightKg,
+            setType: Value(setType),
+            seq: DateTime.now().microsecondsSinceEpoch,
+          ),
+        );
+  }
+
+  Future<void> updateSet(WorkoutSet set, {required int reps, required double weightKg, required String setType}) =>
+      (db.update(db.workoutSets)..where((t) => t.clientId.equals(set.clientId))).write(
+        WorkoutSetsCompanion(
+          reps: Value(reps),
+          weightKg: Value(weightKg),
+          setType: Value(setType),
+          rev: Value(set.rev + 1),
+          dirty: const Value(true),
+          syncError: const Value(null),
+        ),
+      );
+
+  Future<void> deleteSet(WorkoutSet set) => (db.update(db.workoutSets)..where((t) => t.clientId.equals(set.clientId)))
+      .write(WorkoutSetsCompanion(deleted: const Value(true), dirty: const Value(true), rev: Value(set.rev + 1)));
+
+  /// Puts back a set removed by [deleteSet].
+  Future<void> restoreSet(WorkoutSet set) => db
+      .into(db.workoutSets)
+      .insertOnConflictUpdate(
+        set.copyWith(deleted: false, dirty: true, rev: set.rev + 2, syncError: const Value(null)),
+      );
+
+  /// The sets from the most recent other session that included [exerciseId].
+  Future<List<WorkoutSet>> lastTime(String exerciseId, {String? excludingSession}) async {
+    final q =
+        db.select(db.workoutSets).join([
+            innerJoin(db.workoutSessions, db.workoutSessions.clientId.equalsExp(db.workoutSets.sessionClientId)),
+          ])
+          ..where(
+            db.workoutSets.exerciseId.equals(exerciseId) &
+                db.workoutSets.deleted.equals(false) &
+                db.workoutSessions.deleted.equals(false) &
+                (excludingSession == null
+                    ? const Constant(true)
+                    : db.workoutSets.sessionClientId.equals(excludingSession).not()),
+          )
+          ..orderBy([OrderingTerm.desc(db.workoutSessions.startedAt), OrderingTerm.desc(db.workoutSets.seq)]);
+    final rows = (await q.get()).map((r) => r.readTable(db.workoutSets)).toList();
+    if (rows.isEmpty) return const [];
+    final latest = rows.first.sessionClientId;
+    return rows.where((r) => r.sessionClientId == latest).toList().reversed.toList();
+  }
+
+  Future<void> _syncWorkouts() async {
+    while (true) {
+      final sessions =
+          await (db.select(db.workoutSessions)
+                ..where((t) => t.dirty.equals(true))
+                ..limit(100))
+              .get();
+      final sets =
+          await (db.select(db.workoutSets)
+                ..where((t) => t.dirty.equals(true))
+                ..orderBy([(t) => OrderingTerm.asc(t.seq)])
+                ..limit(1000))
+              .get();
+      if (sessions.isEmpty && sets.isEmpty) return;
+
+      final res = await api.post('/sync', {
+        'workout_sessions': [
+          for (final s in sessions)
+            {
+              'client_id': s.clientId,
+              'started_at': s.startedAt,
+              'ended_at': s.endedAt,
+              if (s.notes != null) 'notes': s.notes,
+              if (s.deleted) 'deleted': true,
+            },
+        ],
+        'workout_sets': [
+          for (final st in sets)
+            {
+              'client_id': st.clientId,
+              'session_client_id': st.sessionClientId,
+              'exercise_id': st.exerciseId,
+              'set_no': st.setNo.clamp(1, 100),
+              'reps': st.reps,
+              'weight_kg': st.weightKg,
+              'set_type': st.setType,
+              if (st.deleted) 'deleted': true,
+            },
+        ],
+      }) as Map<String, dynamic>;
+
+      final rejected = {
+        for (final r in (res['rejected'] as List? ?? []).cast<Map<String, dynamic>>())
+          '${r['client_id']}': '${r['reason']}',
+      };
+      await db.transaction(() async {
+        for (final s in sessions) {
+          final same = db.workoutSessions.clientId.equals(s.clientId) & db.workoutSessions.rev.equals(s.rev);
+          if (s.deleted) {
+            await (db.delete(db.workoutSessions)..where((_) => same)).go();
+          } else {
+            await (db.update(
+              db.workoutSessions,
+            )..where((_) => same)).write(const WorkoutSessionsCompanion(dirty: Value(false)));
+          }
+        }
+        for (final st in sets) {
+          final same = db.workoutSets.clientId.equals(st.clientId) & db.workoutSets.rev.equals(st.rev);
+          if (st.deleted && !rejected.containsKey(st.clientId)) {
+            await (db.delete(db.workoutSets)..where((_) => same)).go();
+          } else {
+            await (db.update(db.workoutSets)..where((_) => same)).write(
+              WorkoutSetsCompanion(dirty: const Value(false), syncError: Value(rejected[st.clientId])),
+            );
+          }
+        }
+      });
+      if (sessions.length < 100 && sets.length < 1000) return;
+    }
+  }
+
+  /// Pulls recent sessions from the server (e.g. after a reinstall) and
+  /// merges them. Unsynced local changes always win.
+  Future<void> pullWorkouts({int days = 60}) async {
+    final to = Ist.today();
+    final from = Ist.date(Ist.parseDate(to).subtract(Duration(days: days)));
+    final res = await api.get('/workouts', {'from': from, 'to': to}) as Map<String, dynamic>;
+    final server = (res['sessions'] as List).cast<Map<String, dynamic>>();
+    final names = {for (final e in await exercises().catchError((_) => <Exercise>[])) e.id: e.name};
+
+    await db.transaction(() async {
+      final serverIds = <String>{};
+      for (final j in server) {
+        final cid = '${j['client_id']}';
+        serverIds.add(cid);
+        final local = await sessionById(cid);
+        if (local != null && local.dirty) continue;
+        await db
+            .into(db.workoutSessions)
+            .insertOnConflictUpdate(
+              WorkoutSessionsCompanion.insert(
+                clientId: cid,
+                startedAt: '${j['started_at']}'.substring(0, 19),
+                endedAt: Value(j['ended_at'] == null ? null : '${j['ended_at']}'.substring(0, 19)),
+                notes: Value(j['notes'] as String?),
+                dirty: const Value(false),
+              ),
+            );
+        final localSets = {
+          for (final st in await (db.select(db.workoutSets)..where((t) => t.sessionClientId.equals(cid))).get())
+            st.clientId: st,
+        };
+        final seen = <String>{};
+        var i = 0;
+        for (final st in (j['sets'] as List? ?? []).cast<Map<String, dynamic>>()) {
+          final scid = '${st['client_id']}';
+          seen.add(scid);
+          i++;
+          final l = localSets[scid];
+          if (l != null && l.dirty) continue;
+          final exId = '${st['exercise_id'] ?? ''}';
+          await db
+              .into(db.workoutSets)
+              .insertOnConflictUpdate(
+                WorkoutSetsCompanion.insert(
+                  clientId: scid,
+                  sessionClientId: cid,
+                  exerciseId: exId,
+                  exerciseName: l?.exerciseName ?? names[exId] ?? 'Exercise',
+                  setNo: asInt(st['set_no']),
+                  reps: asInt(st['reps']),
+                  weightKg: asDouble(st['weight_kg']),
+                  setType: Value('${st['set_type'] ?? 'normal'}'),
+                  seq: l?.seq ?? i,
+                  dirty: const Value(false),
+                ),
+              );
+        }
+        for (final l in localSets.values) {
+          if (!l.dirty && !seen.contains(l.clientId)) {
+            await (db.delete(db.workoutSets)..where((t) => t.clientId.equals(l.clientId))).go();
+          }
+        }
+      }
+      // Synced locally, inside the window, but gone on the server → deleted elsewhere.
+      final stale = await (db.select(
+        db.workoutSessions,
+      )..where((t) => t.dirty.equals(false) & t.startedAt.isBiggerOrEqualValue('$from 00:00:00'))).get();
+      for (final s in stale.where((s) => !serverIds.contains(s.clientId))) {
+        await (db.delete(db.workoutSets)..where((t) => t.sessionClientId.equals(s.clientId))).go();
+        await (db.delete(db.workoutSessions)..where((t) => t.clientId.equals(s.clientId))).go();
+      }
+    });
+  }
+
   // ---------------- sync ----------------
 
   /// Pushes dirty rows to POST /sync. Concurrent calls share one run.
@@ -224,6 +503,7 @@ class Repository {
   Future<SyncResult> _sync() async {
     var pushed = 0, rejectedCount = 0;
     var targetsChanged = false;
+    await _syncWorkouts();
     while (true) {
       final batch = await db.pending(limit: 500);
       if (batch.isEmpty) break;

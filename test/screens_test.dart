@@ -71,7 +71,17 @@ void main() {
             },
           )
           ..on('POST /sync', (_) => {'mapped': {}, 'rejected': [], 'targets_changed': null})
-          ..on('GET /day', (_) => {'date': '2026-12-02', 'by_slot': {}});
+          ..on('GET /day', (_) => {'date': '2026-12-02', 'by_slot': {}})
+          ..on('GET /workouts', (_) => {'sessions': []})
+          ..on(
+            'GET /exercises',
+            (_) => {
+              'exercises': [
+                {'ROWID': '11', 'name': 'Hammer curl', 'muscle_group': 'biceps', 'equipment': 'dumbbell'},
+                {'ROWID': '12', 'name': 'Barbell bench press', 'muscle_group': 'chest', 'equipment': 'barbell'},
+              ],
+            },
+          );
         final auth = FakeAuth(signedIn: false);
 
         await tester.pumpWidget(
@@ -163,8 +173,30 @@ void main() {
         await tester.tapAt(const Offset(5, 5)); // dismiss
         await settle(tester);
 
-        // 7. Other tabs
-        for (final tab in ['Train', 'Progress', 'Profile']) {
+        // 7. Train: start, add exercise, log a set, see it, finish → history
+        await tapOn(tester, find.text('Train').last);
+        await tapOn(tester, find.byKey(const Key('start-workout')));
+        expect(find.byKey(const Key('active-workout')), findsOneWidget);
+        await tapOn(tester, find.byKey(const Key('add-exercise')));
+        await tapOn(tester, find.text('Hammer curl'));
+        expect(find.text('First time logging this one.'), findsOneWidget);
+        await tester.enterText(find.byKey(const Key('kg-field')), '12.5');
+        await tapOn(tester, find.byKey(const Key('save-set')));
+        await tester.scrollUntilVisible(
+          find.text('10 reps × 12.5 kg'),
+          100,
+          scrollable: find.descendant(of: find.byKey(const Key('active-workout')), matching: find.byType(Scrollable)),
+        );
+        await tapOn(tester, find.byKey(const Key('finish-workout')));
+        expect(find.textContaining('Workout saved · 1 set · 125 kg'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('1 set · 125 kg'),
+          150,
+          scrollable: find.byType(Scrollable).hitTestable().first,
+        );
+
+        // 8. Other tabs
+        for (final tab in ['Progress', 'Profile']) {
           await tapOn(tester, find.text(tab).last);
         }
         await tester.scrollUntilVisible(

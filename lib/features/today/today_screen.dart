@@ -146,14 +146,14 @@ class _Header extends ConsumerWidget {
             ],
           ),
         ),
-        const _SyncBadge(),
+        const SyncBadge(),
       ],
     );
   }
 }
 
-class _SyncBadge extends ConsumerWidget {
-  const _SyncBadge();
+class SyncBadge extends ConsumerWidget {
+  const SyncBadge({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
