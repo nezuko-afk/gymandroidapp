@@ -316,3 +316,5 @@ final reminderSchedulerProvider = Provider<void>((ref) {
       : const <Reminder>[];
   ref.read(reminderNotifierProvider).replaceAll(plan).catchError((_) {});
 });
+
+final templatesProvider = StreamProvider<List<MealTemplate>>((ref) => ref.watch(repoProvider).watchTemplates());

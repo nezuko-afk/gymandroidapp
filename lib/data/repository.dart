@@ -6,6 +6,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../core/clock.dart';
+import '../core/templates.dart';
 import '../core/nutrition.dart';
 import 'api.dart';
 import 'db.dart';
@@ -206,6 +207,71 @@ class Repository {
       }
     });
     return (ids: ids, from: from);
+  }
+
+  // ---------------- saved meals (templates) ----------------
+
+  Stream<List<MealTemplate>> watchTemplates() => db.watchTemplates();
+
+  /// Saves [items] (entries from one slot) as a reusable meal.
+  Future<void> saveTemplate(String name, List<MealLog> items) => db
+      .into(db.mealTemplates)
+      .insert(
+        MealTemplatesCompanion.insert(
+          id: _uuid.v4(),
+          name: name.trim(),
+          itemsJson: encodeItems([
+            for (final l in items)
+              TemplateItem(
+                foodId: l.foodId,
+                foodName: l.foodName,
+                unit: l.unit,
+                qty: l.qty,
+                grams: l.grams,
+                kcal: l.kcal,
+                protein: l.protein,
+                carbs: l.carbs,
+                fat: l.fat,
+              ),
+          ]),
+          createdAt: Ist.stamp(),
+        ),
+      );
+
+  Future<void> deleteTemplate(String id) => (db.delete(db.mealTemplates)..where((t) => t.id.equals(id))).go();
+
+  /// Puts back a template removed by [deleteTemplate].
+  Future<void> restoreTemplate(MealTemplate t) => db.into(db.mealTemplates).insertOnConflictUpdate(t);
+
+  /// Adds every food of a saved meal to [slotId] on [date]; returns the new entries' client ids.
+  Future<List<String>> applyTemplate(MealTemplate t, {required String date, required String slotId}) async {
+    final ids = <String>[];
+    await db.transaction(() async {
+      for (final i in decodeItems(t.itemsJson)) {
+        final id = _uuid.v4();
+        ids.add(id);
+        await db
+            .into(db.mealLogs)
+            .insert(
+              MealLogsCompanion.insert(
+                clientId: id,
+                logDate: date,
+                slotId: Value(slotId),
+                foodId: i.foodId,
+                foodName: i.foodName,
+                unit: Value(i.unit),
+                qty: Value(i.qty),
+                grams: i.grams,
+                kcal: i.kcal,
+                protein: i.protein,
+                carbs: i.carbs,
+                fat: i.fat,
+                updatedAt: Ist.stamp(),
+              ),
+            );
+      }
+    });
+    return ids;
   }
 
   Future<void> updateLog(

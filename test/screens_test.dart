@@ -164,12 +164,13 @@ void main() {
         final add = find.textContaining('Add to log');
         await tapOn(tester, add);
 
-        // 6. Edit sheet for an existing entry
+        // 6. Edit sheet for an existing entry (and each meal slot has its My meals button)
         // List is back at the top after the FAB check; scroll to the entry.
         for (var i = 0; i < 30 && find.text('Toor dal (cooked)').evaluate().isEmpty; i++) {
           await tester.drag(find.byType(Scrollable).hitTestable().first, const Offset(0, -150));
           await tester.pumpAndSettle();
         }
+        expect(find.byTooltip('My meals'), findsWidgets);
         await tapOn(tester, find.text('Toor dal (cooked)').first);
         expect(find.text('Remove entry'), findsOneWidget);
         await tester.tapAt(const Offset(5, 5)); // dismiss

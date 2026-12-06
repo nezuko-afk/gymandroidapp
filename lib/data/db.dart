@@ -126,6 +126,18 @@ class SessionSummary {
   });
 }
 
+/// A saved meal ("my usual breakfast"). Items are a JSON list of entries
+/// (food_id, food_name, unit, qty, grams, kcal, protein, carbs, fat). Kept on the phone.
+class MealTemplates extends Table {
+  TextColumn get id => text()(); // UUID v4
+  TextColumn get name => text()();
+  TextColumn get itemsJson => text()();
+  TextColumn get createdAt => text()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// One weigh-in per week (week_start is the Monday, IST).
 class Checkins extends Table {
   TextColumn get clientId => text()();
@@ -149,12 +161,12 @@ class Kv extends Table {
   Set<Column> get primaryKey => {key};
 }
 
-@DriftDatabase(tables: [Foods, Slots, MealLogs, Kv, Exercises, WorkoutSessions, WorkoutSets, Checkins])
+@DriftDatabase(tables: [Foods, Slots, MealLogs, Kv, Exercises, WorkoutSessions, WorkoutSets, Checkins, MealTemplates])
 class AppDb extends _$AppDb {
   AppDb([QueryExecutor? e]) : super(e ?? driftDatabase(name: 'bulkup'));
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -165,6 +177,7 @@ class AppDb extends _$AppDb {
         await m.createTable(workoutSets);
       }
       if (from < 3) await m.createTable(checkins);
+      if (from < 4) await m.createTable(mealTemplates);
     },
   );
 
@@ -309,6 +322,9 @@ class AppDb extends _$AppDb {
     variables: [Variable.withString(from)],
     readsFrom: {mealLogs},
   ).map((r) => '${r.read<String>('log_date')}|${r.read<String>('slot_id')}').watch().map((l) => l.toSet());
+
+  Stream<List<MealTemplate>> watchTemplates() =>
+      (select(mealTemplates)..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).watch();
 
   Future<void> wipe() => transaction(() async {
     for (final t in allTables) {

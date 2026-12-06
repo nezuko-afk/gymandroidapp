@@ -10,6 +10,7 @@ import '../../data/db.dart';
 import '../../data/providers.dart';
 import '../../widgets/widgets.dart';
 import 'add_food_sheet.dart';
+import 'meals_sheet.dart';
 
 class TodayScreen extends ConsumerStatefulWidget {
   const TodayScreen({super.key});
@@ -108,6 +109,13 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                     onAdd: () => showAddFoodSheet(context, date: date, slotId: s.id),
                     repeatFrom: ref.watch(repeatSourceProvider((date, s.id))).value,
                     onRepeat: () => _repeat(context, ref, date, s.id),
+                    onMeals: () => showMealsSheet(
+                      context,
+                      date: date,
+                      slotId: s.id,
+                      slotName: s.name,
+                      items: logs.where((l) => l.slotId == s.id).toList(),
+                    ),
                   ),
                   const SizedBox(height: 10),
                 ],
@@ -383,6 +391,7 @@ class _SlotCard extends StatelessWidget {
     this.highlight = false,
     this.repeatFrom,
     this.onRepeat,
+    this.onMeals,
   });
   final String name;
   final String? time;
@@ -391,6 +400,7 @@ class _SlotCard extends StatelessWidget {
   final bool highlight;
   final String? repeatFrom;
   final VoidCallback? onRepeat;
+  final VoidCallback? onMeals;
 
   @override
   Widget build(BuildContext context) {
@@ -428,6 +438,13 @@ class _SlotCard extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (onMeals != null)
+                  IconButton(
+                    key: Key('meals-$name'),
+                    tooltip: 'My meals',
+                    onPressed: onMeals,
+                    icon: const Icon(Icons.bookmark_border, color: BColors.muted),
+                  ),
                 AddButton(onTap: onAdd, tooltip: 'Add to $name'),
               ],
             ),
