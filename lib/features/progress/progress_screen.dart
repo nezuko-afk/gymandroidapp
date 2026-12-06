@@ -4,6 +4,8 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/clock.dart';
+import '../../core/nutrition.dart';
+import '../../core/progress.dart';
 import '../../core/theme.dart';
 import '../../data/db.dart';
 import '../../data/providers.dart';
@@ -54,6 +56,13 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
     final week = Ist.date(Ist.weekStart(Ist.now()));
     final thisWeek = all.where((c) => c.weekStart == week).firstOrNull;
     final rate = weeklyRate(all);
+    final week7 = ref.watch(weekSummaryProvider).value;
+    final targets = ref.watch(targetsProvider);
+    final strength = ref.watch(strengthProvider).value ?? const <Strength>[];
+    final waists = [
+      for (final c in all.reversed)
+        if (c.waistCm != null) c.waistCm!,
+    ];
     final first = all.isEmpty ? null : all.last, last = all.isEmpty ? null : all.first;
 
     return Scaffold(
@@ -126,7 +135,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                           child: CustomPaint(
                             key: const Key('weight-chart'),
                             size: Size.infinite,
-                            painter: _WeightChart([...all.take(12)].reversed.map((c) => c.weightKg).toList()),
+                            painter: _LineChart([...all.take(12)].reversed.map((c) => c.weightKg).toList()),
                           ),
                         ),
                         const SizedBox(height: 10),
@@ -134,6 +143,49 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                       ],
                     ),
                   ),
+                ],
+                if (week7 != null) ...[
+                  SectionHeader('Last 7 days'),
+                  _WeekCard(
+                    summary: week7,
+                    targets: targets,
+                    weightDelta: all.length >= 2 ? all[0].weightKg - all[1].weightKg : null,
+                  ),
+                ],
+                if (waists.length >= 2) ...[
+                  SectionHeader('Waist'),
+                  BCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        TileRow(
+                          children: [
+                            StatTile(value: '${waists.last}', label: 'cm now'),
+                            StatTile(value: fmtDelta(waists.last - waists.first, 'cm'), label: 'since start'),
+                          ],
+                        ),
+                        const SizedBox(height: 14),
+                        SizedBox(
+                          height: 100,
+                          child: CustomPaint(
+                            key: const Key('waist-chart'),
+                            size: Size.infinite,
+                            painter: _LineChart(waists.length > 12 ? waists.sublist(waists.length - 12) : waists),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'A waist that grows slower than your weight means the gain is mostly muscle.',
+                          style: t.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+                if (strength.isNotEmpty) ...[
+                  SectionHeader('Strength', trailing: Text('est. 1RM')),
+                  for (final st in strength.take(6))
+                    Padding(padding: const EdgeInsets.only(bottom: 8), child: _StrengthRow(st)),
                 ],
                 SectionHeader('Check-ins', trailing: all.isEmpty ? null : Text('${all.length}')),
                 if (all.isEmpty)
@@ -188,9 +240,10 @@ String _adviceFor(int count, double? rate) {
   return 'On track: ${rate.toStringAsFixed(2)} kg/week is a lean gain pace.';
 }
 
-class _WeightChart extends CustomPainter {
-  _WeightChart(this.values);
+class _LineChart extends CustomPainter {
+  _LineChart(this.values, {this.dots = true});
   final List<double> values;
+  final bool dots;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -203,7 +256,7 @@ class _WeightChart extends CustomPainter {
     final grid = Paint()
       ..color = BColors.muted.withValues(alpha: 0.25)
       ..strokeWidth = 1;
-    for (var g = 0; g < 3; g++) {
+    for (var g = 0; g < 3 && dots; g++) {
       final y = size.height * g / 2;
       canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
     }
@@ -219,13 +272,13 @@ class _WeightChart extends CustomPainter {
         ..strokeWidth = 3
         ..strokeJoin = StrokeJoin.round,
     );
-    for (var i = 0; i < values.length; i++) {
+    for (var i = 0; i < values.length && dots; i++) {
       canvas.drawCircle(at(i), 4, Paint()..color = BColors.lime);
     }
   }
 
   @override
-  bool shouldRepaint(_WeightChart old) => old.values.join() != values.join();
+  bool shouldRepaint(_LineChart old) => old.values.join() != values.join();
 }
 
 Future<void> showCheckinSheet(BuildContext context, {required String week, Checkin? existing}) {
@@ -329,6 +382,105 @@ class _CheckinSheetState extends ConsumerState<_CheckinSheet> {
               onPressed: _valid ? _save : null,
               child: const Text('Save'),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _WeekCard extends StatelessWidget {
+  const _WeekCard({required this.summary, required this.targets, required this.weightDelta});
+  final WeekSummary summary;
+  final Targets? targets;
+  final double? weightDelta;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final tg = targets;
+    final s = summary;
+    String pct(double v, int target) => target <= 0 ? '' : ' · ${(v / target * 100).round()}%';
+    return BCard(
+      key: const Key('week-card'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TileRow(
+            children: [
+              StatTile(
+                value: s.daysLogged == 0 ? '–' : '${s.avgKcal.round()}',
+                label: 'avg kcal${tg == null ? '' : pct(s.avgKcal, tg.kcal)}',
+              ),
+              StatTile(
+                value: s.daysLogged == 0 ? '–' : '${s.avgProtein.round()}',
+                label: 'avg protein g${tg == null ? '' : pct(s.avgProtein, tg.protein)}',
+              ),
+              StatTile(
+                value: '${s.workouts}',
+                label: countLabel(s.workouts, 'workout').replaceFirst(RegExp(r'^\d+ '), ''),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(_verdict(s, tg), style: t.bodySmall),
+        ],
+      ),
+    );
+  }
+
+  static String _verdict(WeekSummary s, Targets? tg) {
+    if (s.daysLogged < 3) return 'Log at least 3 days of food to see how your eating compares to your target.';
+    if (tg == null) return 'Averages cover the ${s.daysLogged} days you logged food.';
+    final k = s.avgKcal / tg.kcal;
+    final food = k < 0.9
+        ? 'You are eating about ${(tg.kcal - s.avgKcal).round()} kcal under target on logged days. Under-eating is the usual reason a bulk stalls.'
+        : k > 1.1
+        ? 'You are about ${(s.avgKcal - tg.kcal).round()} kcal over target on logged days.'
+        : 'Calories are on target.';
+    return '$food Averages cover the ${s.daysLogged} days you logged food.';
+  }
+}
+
+class _StrengthRow extends StatelessWidget {
+  const _StrengthRow(this.s);
+  final Strength s;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final delta = s.latest - s.first;
+    return BCard(
+      key: Key('strength-${s.exerciseId}'),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(s.name, style: t.titleSmall),
+                Text(
+                  s.points.length < 2
+                      ? '1 session so far'
+                      : '${fmtDelta(delta, 'kg')} over ${countLabel(s.points.length, 'session')}',
+                  style: t.bodySmall,
+                ),
+              ],
+            ),
+          ),
+          if (s.points.length >= 2)
+            SizedBox(
+              width: 64,
+              height: 28,
+              child: CustomPaint(painter: _LineChart(s.points.map((p) => p.$2).toList(), dots: false)),
+            ),
+          const SizedBox(width: 12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text('${s.latest.toStringAsFixed(1)} kg', style: t.titleMedium),
+              if (s.isPr) Text('New PR', style: t.bodySmall?.copyWith(color: BColors.lime)),
+            ],
           ),
         ],
       ),

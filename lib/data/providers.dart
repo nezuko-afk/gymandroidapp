@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/clock.dart';
 import '../core/config.dart';
 import '../core/nutrition.dart';
+import '../core/progress.dart';
 import 'api.dart';
 import 'auth.dart';
 import 'db.dart';
@@ -249,3 +250,17 @@ final historyProvider = StreamProvider<List<SessionSummary>>((ref) => ref.watch(
 final checkinsProvider = StreamProvider<List<Checkin>>((ref) => ref.watch(repoProvider).watchCheckins());
 
 final exercisesProvider = FutureProvider<List<Exercise>>((ref) => ref.watch(repoProvider).exercises());
+
+/// Last 7 days (IST, today included): average intake on logged days and workouts done.
+final weekSummaryProvider = StreamProvider<WeekSummary>((ref) {
+  final db = ref.watch(dbProvider);
+  final to = Ist.date(Ist.now());
+  final from = Ist.date(Ist.now().subtract(const Duration(days: 6)));
+  final days = db.watchDayTotals(from, to);
+  final workouts = db.watchWorkoutCount(from, to);
+  return days.asyncExpand((d) => workouts.map((w) => WeekSummary.from(d, w)));
+});
+
+final strengthProvider = StreamProvider<List<Strength>>(
+  (ref) => ref.watch(dbProvider).watchWorkSets().map(strengthByExercise),
+);

@@ -205,6 +205,18 @@ void main() {
         await tapOn(tester, find.byKey(const Key('save-checkin')));
         expect(find.text('This week: 58.4 kg'), findsOneWidget);
         expect(find.text('Edit weigh-in'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('week-card')),
+          150,
+          scrollable: find.byType(Scrollable).hitTestable().first,
+        );
+        expect(find.text('Last 7 days'), findsOneWidget);
+        await tester.scrollUntilVisible(
+          find.text('Hammer curl'),
+          150,
+          scrollable: find.byType(Scrollable).hitTestable().first,
+        );
+        expect(find.text('1 session so far'), findsOneWidget);
 
         // 9. Profile
         await tapOn(tester, find.text('Profile').last);

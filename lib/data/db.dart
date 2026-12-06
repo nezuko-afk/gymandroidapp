@@ -1,6 +1,9 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
+
+import '../core/progress.dart';
+
 import 'package:drift_flutter/drift_flutter.dart';
 
 part 'db.g.dart';
@@ -257,6 +260,41 @@ class AppDb extends _$AppDb {
           exercises: names.isEmpty ? const [] : names.split(','),
         );
       }).watch();
+
+  /// Working sets of finished sessions (warm-ups excluded), for strength trends.
+  Stream<List<WorkSet>> watchWorkSets() =>
+      customSelect(
+            'SELECT w.exercise_id, w.exercise_name, w.reps, w.weight_kg, substr(s.started_at, 1, 10) AS day '
+            'FROM workout_sets w JOIN workout_sessions s ON s.client_id = w.session_client_id '
+            "WHERE w.deleted = 0 AND s.deleted = 0 AND s.ended_at IS NOT NULL AND w.set_type != 'warmup'",
+            readsFrom: {workoutSets, workoutSessions},
+          )
+          .map(
+            (r) => WorkSet(
+              r.read<String>('exercise_id'),
+              r.read<String>('exercise_name'),
+              r.read<String>('day'),
+              r.read<int>('reps'),
+              r.read<double>('weight_kg'),
+            ),
+          )
+          .watch();
+
+  /// Logged kcal and protein per day with any food, for [from]..[to] (YYYY-MM-DD, inclusive).
+  Stream<List<({double kcal, double protein})>> watchDayTotals(String from, String to) => customSelect(
+    'SELECT SUM(kcal) AS k, SUM(protein) AS p FROM meal_logs '
+    'WHERE deleted = 0 AND log_date >= ? AND log_date <= ? GROUP BY log_date',
+    variables: [Variable.withString(from), Variable.withString(to)],
+    readsFrom: {mealLogs},
+  ).map((r) => (kcal: r.read<double>('k'), protein: r.read<double>('p'))).watch();
+
+  /// Finished sessions started between [from] and [to] (inclusive).
+  Stream<int> watchWorkoutCount(String from, String to) => customSelect(
+    'SELECT COUNT(*) AS n FROM workout_sessions WHERE deleted = 0 AND ended_at IS NOT NULL '
+    'AND substr(started_at, 1, 10) >= ? AND substr(started_at, 1, 10) <= ?',
+    variables: [Variable.withString(from), Variable.withString(to)],
+    readsFrom: {workoutSessions},
+  ).map((r) => r.read<int>('n')).watch().map((l) => l.single);
 
   Future<void> wipe() => transaction(() async {
     for (final t in allTables) {
