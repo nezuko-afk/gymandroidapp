@@ -8,9 +8,11 @@ import '../core/clock.dart';
 import '../core/config.dart';
 import '../core/nutrition.dart';
 import '../core/progress.dart';
+import '../core/reminders.dart';
 import 'api.dart';
 import 'auth.dart';
 import 'db.dart';
+import 'reminders.dart';
 import 'repository.dart';
 
 // Overridden in tests.
@@ -269,3 +271,48 @@ final strengthProvider = StreamProvider<List<Strength>>(
 final repeatSourceProvider = StreamProvider.autoDispose.family<String?, (String, String)>(
   (ref, key) => ref.watch(dbProvider).watchRepeatSource(key.$1, key.$2),
 );
+
+// ---------------- meal reminders ----------------
+
+final reminderNotifierProvider = Provider<ReminderNotifier>((ref) => LocalNotifier());
+
+/// The user's on/off choice, kept on the phone (off until they switch it on).
+class RemindersEnabled extends Notifier<bool> {
+  @override
+  bool build() {
+    ref.read(dbProvider).readJson('reminders').then((j) {
+      if (ref.mounted && j?['on'] == true) state = true;
+    });
+    return false;
+  }
+
+  /// Returns false if the user declined the notification permission.
+  Future<bool> set(bool on) async {
+    if (on && !await ref.read(reminderNotifierProvider).requestPermission()) return false;
+    await ref.read(dbProvider).writeJson('reminders', {'on': on});
+    state = on;
+    return true;
+  }
+}
+
+final remindersEnabledProvider = NotifierProvider<RemindersEnabled, bool>(RemindersEnabled.new);
+
+final _loggedSlotKeysProvider = StreamProvider<Set<String>>(
+  (ref) => ref.watch(dbProvider).watchLoggedSlotKeys(Ist.date(Ist.now().subtract(const Duration(days: 1)))),
+);
+
+/// Keeps the phone's scheduled nudges in step with the slots, what is logged and the on/off switch.
+/// Invalidate it (app resume) to re-plan from the current time.
+final reminderSchedulerProvider = Provider<void>((ref) {
+  final on = ref.watch(remindersEnabledProvider);
+  final slots = ref.watch(slotsProvider).value ?? const <Slot>[];
+  final logged = ref.watch(_loggedSlotKeysProvider).value ?? const <String>{};
+  final plan = on
+      ? planReminders(
+          slots: [for (final s in slots) (id: s.id, name: s.name, timeHhmm: s.timeHhmm)],
+          logged: logged,
+          nowIst: Ist.now(),
+        )
+      : const <Reminder>[];
+  ref.read(reminderNotifierProvider).replaceAll(plan).catchError((_) {});
+});

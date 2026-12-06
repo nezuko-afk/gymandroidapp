@@ -91,6 +91,7 @@ void main() {
               authProvider.overrideWithValue(auth),
               onlineEventsProvider.overrideWithValue(const Stream.empty()),
               dbProvider.overrideWithValue(db),
+              reminderNotifierProvider.overrideWithValue(FakeNotifier()),
               apiProvider.overrideWithValue(server.api()),
             ],
             child: const BulkUpApp(),
@@ -220,6 +221,12 @@ void main() {
 
         // 9. Profile
         await tapOn(tester, find.text('Profile').last);
+        await tester.scrollUntilVisible(
+          find.byKey(const Key('meal-reminders')),
+          150,
+          scrollable: find.byType(Scrollable).hitTestable().first,
+        );
+        expect(find.text('Meal reminders'), findsOneWidget);
         await tester.scrollUntilVisible(
           find.text('Sign out'),
           150,

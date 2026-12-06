@@ -1,8 +1,10 @@
 import 'dart:convert';
 
+import 'package:bulkup/core/reminders.dart';
 import 'package:bulkup/data/api.dart';
 import 'package:bulkup/data/auth.dart';
 import 'package:bulkup/data/db.dart';
+import 'package:bulkup/data/reminders.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:http/http.dart' as http;
@@ -100,3 +102,18 @@ Map<String, dynamic> mePayload() => {
   ],
   'latest_weight_kg': '64.00',
 };
+
+/// Records what would be scheduled; no platform plugin involved.
+class FakeNotifier implements ReminderNotifier {
+  bool grant = true;
+  int permissionAsks = 0;
+  List<Reminder> scheduled = const [];
+  @override
+  Future<bool> requestPermission() async {
+    permissionAsks++;
+    return grant;
+  }
+
+  @override
+  Future<void> replaceAll(List<Reminder> reminders) async => scheduled = reminders;
+}

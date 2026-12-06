@@ -69,6 +69,7 @@ class BulkUpApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(syncProvider); // keep background sync alive
+    ref.watch(reminderSchedulerProvider); // keep meal nudges in step with the log
     return MaterialApp.router(
       title: 'BulkUp',
       debugShowCheckedModeBanner: false,
@@ -111,7 +112,10 @@ class _LifecycleState extends ConsumerState<_Lifecycle> with WidgetsBindingObser
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
-    if (s == AppLifecycleState.resumed) ref.read(syncProvider.notifier).schedule(Duration.zero);
+    if (s == AppLifecycleState.resumed) {
+      ref.read(syncProvider.notifier).schedule(Duration.zero);
+      ref.invalidate(reminderSchedulerProvider); // re-plan from the current time (new day, etc.)
+    }
   }
 
   @override

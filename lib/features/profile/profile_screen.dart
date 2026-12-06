@@ -91,6 +91,26 @@ class ProfileScreen extends ConsumerWidget {
                 ),
               ),
             ],
+            const SectionHeader('Reminders'),
+            BCard(
+              child: SwitchListTile(
+                key: const Key('meal-reminders'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Meal reminders'),
+                subtitle: const Text("A nudge 30 minutes after a meal time if you haven't logged it."),
+                value: ref.watch(remindersEnabledProvider),
+                onChanged: (on) async {
+                  final ok = await ref.read(remindersEnabledProvider.notifier).set(on);
+                  if (!ok && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Allow notifications for BulkUp in your phone settings to get reminders.'),
+                      ),
+                    );
+                  }
+                },
+              ),
+            ),
             const SectionHeader('Data'),
             BCard(
               child: Column(

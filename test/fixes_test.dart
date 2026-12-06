@@ -119,6 +119,7 @@ void main() {
       overrides: [
         authProvider.overrideWithValue(FakeAuth()),
         dbProvider.overrideWithValue(db),
+        reminderNotifierProvider.overrideWithValue(FakeNotifier()),
         apiProvider.overrideWithValue(server.api()),
         onlineEventsProvider.overrideWithValue(online.stream),
       ],
@@ -167,6 +168,7 @@ void main() {
           overrides: [
             authProvider.overrideWithValue(auth),
             dbProvider.overrideWithValue(db),
+            reminderNotifierProvider.overrideWithValue(FakeNotifier()),
             onlineEventsProvider.overrideWithValue(const Stream.empty()),
           ],
           child: const MaterialApp(home: SignInScreen()),

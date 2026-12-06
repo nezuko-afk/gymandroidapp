@@ -303,6 +303,13 @@ class AppDb extends _$AppDb {
     readsFrom: {mealLogs},
   ).map((r) => r.read<String?>('d')).watch().map((l) => l.single);
 
+  /// "date|slotId" for every slot with food from [from] on (YYYY-MM-DD).
+  Stream<Set<String>> watchLoggedSlotKeys(String from) => customSelect(
+    'SELECT DISTINCT log_date, slot_id FROM meal_logs WHERE deleted = 0 AND slot_id IS NOT NULL AND log_date >= ?',
+    variables: [Variable.withString(from)],
+    readsFrom: {mealLogs},
+  ).map((r) => '${r.read<String>('log_date')}|${r.read<String>('slot_id')}').watch().map((l) => l.toSet());
+
   Future<void> wipe() => transaction(() async {
     for (final t in allTables) {
       await delete(t).go();

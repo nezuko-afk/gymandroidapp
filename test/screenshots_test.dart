@@ -207,6 +207,7 @@ void main() {
           authProvider.overrideWithValue(auth),
           onlineEventsProvider.overrideWithValue(const Stream.empty()),
           dbProvider.overrideWithValue(db),
+          reminderNotifierProvider.overrideWithValue(FakeNotifier()),
           apiProvider.overrideWithValue(server.api()),
         ],
         child: const BulkUpApp(),
