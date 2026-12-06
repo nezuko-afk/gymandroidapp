@@ -73,6 +73,7 @@ void main() {
           ..on('POST /sync', (_) => {'mapped': {}, 'rejected': [], 'targets_changed': null})
           ..on('GET /day', (_) => {'date': '2026-12-02', 'by_slot': {}})
           ..on('GET /workouts', (_) => {'sessions': []})
+          ..on('GET /checkins', (_) => {'checkins': []})
           ..on(
             'GET /exercises',
             (_) => {
@@ -195,10 +196,18 @@ void main() {
           scrollable: find.byType(Scrollable).hitTestable().first,
         );
 
-        // 8. Other tabs
-        for (final tab in ['Progress', 'Profile']) {
-          await tapOn(tester, find.text(tab).last);
-        }
+        // 8. Progress: log a weigh-in, then edit it
+        await tapOn(tester, find.text('Progress').last);
+        await tapOn(tester, find.byKey(const Key('log-checkin')));
+        await tester.enterText(find.byKey(const Key('checkin-kg')), '58.4');
+        await tester.ensureVisible(find.byKey(const Key('save-checkin'))); // sheet scrolls in landscape
+        await tester.pumpAndSettle();
+        await tapOn(tester, find.byKey(const Key('save-checkin')));
+        expect(find.text('This week: 58.4 kg'), findsOneWidget);
+        expect(find.text('Edit weigh-in'), findsOneWidget);
+
+        // 9. Profile
+        await tapOn(tester, find.text('Profile').last);
         await tester.scrollUntilVisible(
           find.text('Sign out'),
           150,

@@ -123,6 +123,20 @@ class SessionSummary {
   });
 }
 
+/// One weigh-in per week (week_start is the Monday, IST).
+class Checkins extends Table {
+  TextColumn get clientId => text()();
+  TextColumn get weekStart => text()();
+  RealColumn get weightKg => real()();
+  RealColumn get waistCm => real().nullable()();
+  TextColumn get note => text().nullable()();
+  IntColumn get rev => integer().withDefault(const Constant(0))();
+  BoolColumn get dirty => boolean().withDefault(const Constant(true))();
+
+  @override
+  Set<Column> get primaryKey => {clientId};
+}
+
 /// Small JSON blobs: the /me payload (profile, targets, latest weight).
 class Kv extends Table {
   TextColumn get key => text()();
@@ -132,12 +146,12 @@ class Kv extends Table {
   Set<Column> get primaryKey => {key};
 }
 
-@DriftDatabase(tables: [Foods, Slots, MealLogs, Kv, Exercises, WorkoutSessions, WorkoutSets])
+@DriftDatabase(tables: [Foods, Slots, MealLogs, Kv, Exercises, WorkoutSessions, WorkoutSets, Checkins])
 class AppDb extends _$AppDb {
   AppDb([QueryExecutor? e]) : super(e ?? driftDatabase(name: 'bulkup'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -147,6 +161,7 @@ class AppDb extends _$AppDb {
         await m.createTable(workoutSessions);
         await m.createTable(workoutSets);
       }
+      if (from < 3) await m.createTable(checkins);
     },
   );
 
@@ -174,8 +189,9 @@ class AppDb extends _$AppDb {
   Stream<int> watchPendingCount() => customSelect(
     'SELECT (SELECT COUNT(*) FROM meal_logs WHERE dirty = 1)'
     ' + (SELECT COUNT(*) FROM workout_sessions WHERE dirty = 1)'
-    ' + (SELECT COUNT(*) FROM workout_sets WHERE dirty = 1) AS c',
-    readsFrom: {mealLogs, workoutSessions, workoutSets},
+    ' + (SELECT COUNT(*) FROM workout_sets WHERE dirty = 1)'
+    ' + (SELECT COUNT(*) FROM checkins WHERE dirty = 1) AS c',
+    readsFrom: {mealLogs, workoutSessions, workoutSets, checkins},
   ).map((r) => r.read<int>('c')).watchSingle();
 
   Future<List<MealLog>> pending({int limit = 500}) =>
@@ -196,6 +212,8 @@ class AppDb extends _$AppDb {
       );
     return q.map((r) => r.read(mealLogs.logDate)!).watch().map((l) => l.toSet());
   }
+
+  Stream<List<Checkin>> watchCheckins() => (select(checkins)..orderBy([(t) => OrderingTerm.desc(t.weekStart)])).watch();
 
   // ---- workouts ----
   Stream<WorkoutSession?> watchActiveSession() =>

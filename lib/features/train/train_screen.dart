@@ -128,7 +128,7 @@ class _TrainHome extends ConsumerWidget {
                 ],
               ),
             ),
-            SectionHeader('History', trailing: history.isEmpty ? null : Text('${history.length} sessions')),
+            SectionHeader('History', trailing: history.isEmpty ? null : Text(countLabel(history.length, 'session'))),
             if (history.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),

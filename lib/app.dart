@@ -9,6 +9,7 @@ import 'features/onboarding/onboarding_screen.dart';
 import 'features/profile/profile_screen.dart';
 import 'features/shell/shell.dart';
 import 'features/today/today_screen.dart';
+import 'features/progress/progress_screen.dart';
 import 'features/train/train_screen.dart';
 
 /// Re-runs router redirects whenever the session phase changes.
@@ -51,20 +52,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [GoRoute(path: '/train', builder: (_, _) => const TrainScreen())],
           ),
           StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: '/progress',
-                builder: (_, _) => const ComingSoon(
-                  title: 'Progress',
-                  blurb: 'A Monday weigh-in that adjusts your calories for you.',
-                  points: [
-                    'Weekly weight, waist and a forearm photo',
-                    'Calories nudged up if you gain under 0.1 kg/week',
-                    'Trend line, not daily noise',
-                  ],
-                ),
-              ),
-            ],
+            routes: [GoRoute(path: '/progress', builder: (_, _) => const ProgressScreen())],
           ),
           StatefulShellBranch(
             routes: [GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen())],

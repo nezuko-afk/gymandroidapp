@@ -29,6 +29,8 @@ class _ExercisePickerState extends ConsumerState<_ExercisePicker> {
   String _q = '';
   String? _group;
 
+  static String _equip(String q) => q.replaceAll('ez_bar', 'EZ bar').replaceAll('_', ' ');
+
   static String _title(String g) => g.isEmpty ? 'Other' : '${g[0].toUpperCase()}${g.substring(1)}';
 
   @override
@@ -118,7 +120,9 @@ class _ExercisePickerState extends ConsumerState<_ExercisePicker> {
                     return ListTile(
                       contentPadding: const EdgeInsets.symmetric(horizontal: 4),
                       title: Text(e.name),
-                      subtitle: Text([_title(e.muscleGroup), if (e.equipment != null) e.equipment!].join(' · ')),
+                      subtitle: Text(
+                        [_title(e.muscleGroup), if (e.equipment != null) _equip(e.equipment!)].join(' · '),
+                      ),
                       trailing: const Icon(Icons.add_circle_outline, color: BColors.lime),
                       onTap: () => Navigator.pop(context, e),
                     );

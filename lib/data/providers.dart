@@ -212,6 +212,16 @@ class SyncController extends Notifier<SyncStatus> {
     }
   }
 
+  Future<void> refreshCheckins() async {
+    await syncNow();
+    if (state == SyncStatus.offline) return;
+    try {
+      await ref.read(repoProvider).pullCheckins();
+    } on ApiException catch (e) {
+      if (e.isOffline) state = SyncStatus.offline;
+    }
+  }
+
   /// Push, then pull the given day from the server.
   Future<void> refreshDay(String date) async {
     await syncNow();
@@ -235,5 +245,7 @@ final sessionSetsProvider = StreamProvider.family(
 );
 
 final historyProvider = StreamProvider<List<SessionSummary>>((ref) => ref.watch(repoProvider).watchHistory());
+
+final checkinsProvider = StreamProvider<List<Checkin>>((ref) => ref.watch(repoProvider).watchCheckins());
 
 final exercisesProvider = FutureProvider<List<Exercise>>((ref) => ref.watch(repoProvider).exercises());

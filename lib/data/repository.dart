@@ -495,6 +495,100 @@ class Repository {
     });
   }
 
+  // ---------------- check-ins ----------------
+
+  Stream<List<Checkin>> watchCheckins() => db.watchCheckins();
+
+  /// Saves this week's weigh-in (one per week: a second save edits it).
+  Future<void> saveCheckin({required String weekStart, required double weightKg, double? waistCm, String? note}) async {
+    final cur = await (db.select(db.checkins)..where((t) => t.weekStart.equals(weekStart))).getSingleOrNull();
+    if (cur == null) {
+      await db
+          .into(db.checkins)
+          .insert(
+            CheckinsCompanion.insert(
+              clientId: _uuid.v4(),
+              weekStart: weekStart,
+              weightKg: weightKg,
+              waistCm: Value(waistCm),
+              note: Value(note),
+            ),
+          );
+    } else {
+      await (db.update(db.checkins)..where((t) => t.clientId.equals(cur.clientId))).write(
+        CheckinsCompanion(
+          weightKg: Value(weightKg),
+          waistCm: Value(waistCm),
+          note: Value(note),
+          rev: Value(cur.rev + 1),
+          dirty: const Value(true),
+        ),
+      );
+    }
+  }
+
+  /// Returns true if the server changed the calorie target.
+  Future<bool> _syncCheckins() async {
+    final rows =
+        await (db.select(db.checkins)
+              ..where((t) => t.dirty.equals(true))
+              ..limit(20))
+            .get();
+    if (rows.isEmpty) return false;
+    final res = await api.post('/sync', {
+      'checkins': [
+        for (final c in rows)
+          {
+            'client_id': c.clientId,
+            'week_start': c.weekStart,
+            'weight_kg': c.weightKg,
+            if (c.waistCm != null) 'waist_cm': c.waistCm,
+            if (c.note != null && c.note!.isNotEmpty) 'note': c.note,
+          },
+      ],
+    }) as Map<String, dynamic>;
+    await db.transaction(() async {
+      for (final c in rows) {
+        await (db.update(db.checkins)..where((t) => t.clientId.equals(c.clientId) & t.rev.equals(c.rev))).write(
+          const CheckinsCompanion(dirty: Value(false)),
+        );
+      }
+    });
+    await refreshMe();
+    return res['targets_changed'] != null;
+  }
+
+  /// Pulls the server's check-ins (first run, reinstall, other phone).
+  /// Unsynced local edits win.
+  Future<void> pullCheckins() async {
+    final res = await api.get('/checkins', {'n': '52'}) as Map<String, dynamic>;
+    await db.transaction(() async {
+      for (final j in (res['checkins'] as List).cast<Map<String, dynamic>>()) {
+        final cid = '${j['client_id']}';
+        final week = '${j['week_start']}'.substring(0, 10);
+        final local = await (db.select(
+          db.checkins,
+        )..where((t) => t.clientId.equals(cid) | t.weekStart.equals(week))).get();
+        if (local.any((l) => l.dirty)) continue;
+        for (final l in local.where((l) => l.clientId != cid)) {
+          await (db.delete(db.checkins)..where((t) => t.clientId.equals(l.clientId))).go();
+        }
+        await db
+            .into(db.checkins)
+            .insertOnConflictUpdate(
+              CheckinsCompanion.insert(
+                clientId: cid,
+                weekStart: week,
+                weightKg: asDouble(j['weight_kg']),
+                waistCm: Value(j['waist_cm'] == null ? null : asDouble(j['waist_cm'])),
+                note: Value(j['note'] as String?),
+                dirty: const Value(false),
+              ),
+            );
+      }
+    });
+  }
+
   // ---------------- sync ----------------
 
   /// Pushes dirty rows to POST /sync. Concurrent calls share one run.
@@ -504,6 +598,7 @@ class Repository {
     var pushed = 0, rejectedCount = 0;
     var targetsChanged = false;
     await _syncWorkouts();
+    if (await _syncCheckins()) targetsChanged = true;
     while (true) {
       final batch = await db.pending(limit: 500);
       if (batch.isEmpty) break;

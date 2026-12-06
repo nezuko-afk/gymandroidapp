@@ -3034,6 +3034,391 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSet> {
   }
 }
 
+class $CheckinsTable extends Checkins with TableInfo<$CheckinsTable, Checkin> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CheckinsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _clientIdMeta = const VerificationMeta('clientId');
+  @override
+  late final GeneratedColumn<String> clientId = GeneratedColumn<String>(
+    'client_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _weekStartMeta = const VerificationMeta('weekStart');
+  @override
+  late final GeneratedColumn<String> weekStart = GeneratedColumn<String>(
+    'week_start',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _weightKgMeta = const VerificationMeta('weightKg');
+  @override
+  late final GeneratedColumn<double> weightKg = GeneratedColumn<double>(
+    'weight_kg',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _waistCmMeta = const VerificationMeta('waistCm');
+  @override
+  late final GeneratedColumn<double> waistCm = GeneratedColumn<double>(
+    'waist_cm',
+    aliasedName,
+    true,
+    type: DriftSqlType.double,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _noteMeta = const VerificationMeta('note');
+  @override
+  late final GeneratedColumn<String> note = GeneratedColumn<String>(
+    'note',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _revMeta = const VerificationMeta('rev');
+  @override
+  late final GeneratedColumn<int> rev = GeneratedColumn<int>(
+    'rev',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _dirtyMeta = const VerificationMeta('dirty');
+  @override
+  late final GeneratedColumn<bool> dirty = GeneratedColumn<bool>(
+    'dirty',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('CHECK ("dirty" IN (0, 1))'),
+    defaultValue: const Constant(true),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [clientId, weekStart, weightKg, waistCm, note, rev, dirty];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'checkins';
+  @override
+  VerificationContext validateIntegrity(Insertable<Checkin> instance, {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('client_id')) {
+      context.handle(_clientIdMeta, clientId.isAcceptableOrUnknown(data['client_id']!, _clientIdMeta));
+    } else if (isInserting) {
+      context.missing(_clientIdMeta);
+    }
+    if (data.containsKey('week_start')) {
+      context.handle(_weekStartMeta, weekStart.isAcceptableOrUnknown(data['week_start']!, _weekStartMeta));
+    } else if (isInserting) {
+      context.missing(_weekStartMeta);
+    }
+    if (data.containsKey('weight_kg')) {
+      context.handle(_weightKgMeta, weightKg.isAcceptableOrUnknown(data['weight_kg']!, _weightKgMeta));
+    } else if (isInserting) {
+      context.missing(_weightKgMeta);
+    }
+    if (data.containsKey('waist_cm')) {
+      context.handle(_waistCmMeta, waistCm.isAcceptableOrUnknown(data['waist_cm']!, _waistCmMeta));
+    }
+    if (data.containsKey('note')) {
+      context.handle(_noteMeta, note.isAcceptableOrUnknown(data['note']!, _noteMeta));
+    }
+    if (data.containsKey('rev')) {
+      context.handle(_revMeta, rev.isAcceptableOrUnknown(data['rev']!, _revMeta));
+    }
+    if (data.containsKey('dirty')) {
+      context.handle(_dirtyMeta, dirty.isAcceptableOrUnknown(data['dirty']!, _dirtyMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {clientId};
+  @override
+  Checkin map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Checkin(
+      clientId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}client_id'])!,
+      weekStart: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}week_start'])!,
+      weightKg: attachedDatabase.typeMapping.read(DriftSqlType.double, data['${effectivePrefix}weight_kg'])!,
+      waistCm: attachedDatabase.typeMapping.read(DriftSqlType.double, data['${effectivePrefix}waist_cm']),
+      note: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}note']),
+      rev: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}rev'])!,
+      dirty: attachedDatabase.typeMapping.read(DriftSqlType.bool, data['${effectivePrefix}dirty'])!,
+    );
+  }
+
+  @override
+  $CheckinsTable createAlias(String alias) {
+    return $CheckinsTable(attachedDatabase, alias);
+  }
+}
+
+class Checkin extends DataClass implements Insertable<Checkin> {
+  final String clientId;
+  final String weekStart;
+  final double weightKg;
+  final double? waistCm;
+  final String? note;
+  final int rev;
+  final bool dirty;
+  const Checkin({
+    required this.clientId,
+    required this.weekStart,
+    required this.weightKg,
+    this.waistCm,
+    this.note,
+    required this.rev,
+    required this.dirty,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['client_id'] = Variable<String>(clientId);
+    map['week_start'] = Variable<String>(weekStart);
+    map['weight_kg'] = Variable<double>(weightKg);
+    if (!nullToAbsent || waistCm != null) {
+      map['waist_cm'] = Variable<double>(waistCm);
+    }
+    if (!nullToAbsent || note != null) {
+      map['note'] = Variable<String>(note);
+    }
+    map['rev'] = Variable<int>(rev);
+    map['dirty'] = Variable<bool>(dirty);
+    return map;
+  }
+
+  CheckinsCompanion toCompanion(bool nullToAbsent) {
+    return CheckinsCompanion(
+      clientId: Value(clientId),
+      weekStart: Value(weekStart),
+      weightKg: Value(weightKg),
+      waistCm: waistCm == null && nullToAbsent ? const Value.absent() : Value(waistCm),
+      note: note == null && nullToAbsent ? const Value.absent() : Value(note),
+      rev: Value(rev),
+      dirty: Value(dirty),
+    );
+  }
+
+  factory Checkin.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Checkin(
+      clientId: serializer.fromJson<String>(json['clientId']),
+      weekStart: serializer.fromJson<String>(json['weekStart']),
+      weightKg: serializer.fromJson<double>(json['weightKg']),
+      waistCm: serializer.fromJson<double?>(json['waistCm']),
+      note: serializer.fromJson<String?>(json['note']),
+      rev: serializer.fromJson<int>(json['rev']),
+      dirty: serializer.fromJson<bool>(json['dirty']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'clientId': serializer.toJson<String>(clientId),
+      'weekStart': serializer.toJson<String>(weekStart),
+      'weightKg': serializer.toJson<double>(weightKg),
+      'waistCm': serializer.toJson<double?>(waistCm),
+      'note': serializer.toJson<String?>(note),
+      'rev': serializer.toJson<int>(rev),
+      'dirty': serializer.toJson<bool>(dirty),
+    };
+  }
+
+  Checkin copyWith({
+    String? clientId,
+    String? weekStart,
+    double? weightKg,
+    Value<double?> waistCm = const Value.absent(),
+    Value<String?> note = const Value.absent(),
+    int? rev,
+    bool? dirty,
+  }) => Checkin(
+    clientId: clientId ?? this.clientId,
+    weekStart: weekStart ?? this.weekStart,
+    weightKg: weightKg ?? this.weightKg,
+    waistCm: waistCm.present ? waistCm.value : this.waistCm,
+    note: note.present ? note.value : this.note,
+    rev: rev ?? this.rev,
+    dirty: dirty ?? this.dirty,
+  );
+  Checkin copyWithCompanion(CheckinsCompanion data) {
+    return Checkin(
+      clientId: data.clientId.present ? data.clientId.value : this.clientId,
+      weekStart: data.weekStart.present ? data.weekStart.value : this.weekStart,
+      weightKg: data.weightKg.present ? data.weightKg.value : this.weightKg,
+      waistCm: data.waistCm.present ? data.waistCm.value : this.waistCm,
+      note: data.note.present ? data.note.value : this.note,
+      rev: data.rev.present ? data.rev.value : this.rev,
+      dirty: data.dirty.present ? data.dirty.value : this.dirty,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Checkin(')
+          ..write('clientId: $clientId, ')
+          ..write('weekStart: $weekStart, ')
+          ..write('weightKg: $weightKg, ')
+          ..write('waistCm: $waistCm, ')
+          ..write('note: $note, ')
+          ..write('rev: $rev, ')
+          ..write('dirty: $dirty')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(clientId, weekStart, weightKg, waistCm, note, rev, dirty);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Checkin &&
+          other.clientId == this.clientId &&
+          other.weekStart == this.weekStart &&
+          other.weightKg == this.weightKg &&
+          other.waistCm == this.waistCm &&
+          other.note == this.note &&
+          other.rev == this.rev &&
+          other.dirty == this.dirty);
+}
+
+class CheckinsCompanion extends UpdateCompanion<Checkin> {
+  final Value<String> clientId;
+  final Value<String> weekStart;
+  final Value<double> weightKg;
+  final Value<double?> waistCm;
+  final Value<String?> note;
+  final Value<int> rev;
+  final Value<bool> dirty;
+  final Value<int> rowid;
+  const CheckinsCompanion({
+    this.clientId = const Value.absent(),
+    this.weekStart = const Value.absent(),
+    this.weightKg = const Value.absent(),
+    this.waistCm = const Value.absent(),
+    this.note = const Value.absent(),
+    this.rev = const Value.absent(),
+    this.dirty = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CheckinsCompanion.insert({
+    required String clientId,
+    required String weekStart,
+    required double weightKg,
+    this.waistCm = const Value.absent(),
+    this.note = const Value.absent(),
+    this.rev = const Value.absent(),
+    this.dirty = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : clientId = Value(clientId),
+       weekStart = Value(weekStart),
+       weightKg = Value(weightKg);
+  static Insertable<Checkin> custom({
+    Expression<String>? clientId,
+    Expression<String>? weekStart,
+    Expression<double>? weightKg,
+    Expression<double>? waistCm,
+    Expression<String>? note,
+    Expression<int>? rev,
+    Expression<bool>? dirty,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (clientId != null) 'client_id': clientId,
+      if (weekStart != null) 'week_start': weekStart,
+      if (weightKg != null) 'weight_kg': weightKg,
+      if (waistCm != null) 'waist_cm': waistCm,
+      if (note != null) 'note': note,
+      if (rev != null) 'rev': rev,
+      if (dirty != null) 'dirty': dirty,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CheckinsCompanion copyWith({
+    Value<String>? clientId,
+    Value<String>? weekStart,
+    Value<double>? weightKg,
+    Value<double?>? waistCm,
+    Value<String?>? note,
+    Value<int>? rev,
+    Value<bool>? dirty,
+    Value<int>? rowid,
+  }) {
+    return CheckinsCompanion(
+      clientId: clientId ?? this.clientId,
+      weekStart: weekStart ?? this.weekStart,
+      weightKg: weightKg ?? this.weightKg,
+      waistCm: waistCm ?? this.waistCm,
+      note: note ?? this.note,
+      rev: rev ?? this.rev,
+      dirty: dirty ?? this.dirty,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (clientId.present) {
+      map['client_id'] = Variable<String>(clientId.value);
+    }
+    if (weekStart.present) {
+      map['week_start'] = Variable<String>(weekStart.value);
+    }
+    if (weightKg.present) {
+      map['weight_kg'] = Variable<double>(weightKg.value);
+    }
+    if (waistCm.present) {
+      map['waist_cm'] = Variable<double>(waistCm.value);
+    }
+    if (note.present) {
+      map['note'] = Variable<String>(note.value);
+    }
+    if (rev.present) {
+      map['rev'] = Variable<int>(rev.value);
+    }
+    if (dirty.present) {
+      map['dirty'] = Variable<bool>(dirty.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CheckinsCompanion(')
+          ..write('clientId: $clientId, ')
+          ..write('weekStart: $weekStart, ')
+          ..write('weightKg: $weightKg, ')
+          ..write('waistCm: $waistCm, ')
+          ..write('note: $note, ')
+          ..write('rev: $rev, ')
+          ..write('dirty: $dirty, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDb extends GeneratedDatabase {
   _$AppDb(QueryExecutor e) : super(e);
   $AppDbManager get managers => $AppDbManager(this);
@@ -3044,6 +3429,7 @@ abstract class _$AppDb extends GeneratedDatabase {
   late final $ExercisesTable exercises = $ExercisesTable(this);
   late final $WorkoutSessionsTable workoutSessions = $WorkoutSessionsTable(this);
   late final $WorkoutSetsTable workoutSets = $WorkoutSetsTable(this);
+  late final $CheckinsTable checkins = $CheckinsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
@@ -3055,6 +3441,7 @@ abstract class _$AppDb extends GeneratedDatabase {
     exercises,
     workoutSessions,
     workoutSets,
+    checkins,
   ];
 }
 
@@ -4468,6 +4855,196 @@ typedef $$WorkoutSetsTableProcessedTableManager =
       WorkoutSet,
       PrefetchHooks Function()
     >;
+typedef $$CheckinsTableCreateCompanionBuilder = CheckinsCompanion Function({
+  required String clientId,
+  required String weekStart,
+  required double weightKg,
+  Value<double?> waistCm,
+  Value<String?> note,
+  Value<int> rev,
+  Value<bool> dirty,
+  Value<int> rowid,
+});
+typedef $$CheckinsTableUpdateCompanionBuilder = CheckinsCompanion Function({
+  Value<String> clientId,
+  Value<String> weekStart,
+  Value<double> weightKg,
+  Value<double?> waistCm,
+  Value<String?> note,
+  Value<int> rev,
+  Value<bool> dirty,
+  Value<int> rowid,
+});
+
+class $$CheckinsTableFilterComposer extends Composer<_$AppDb, $CheckinsTable> {
+  $$CheckinsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get clientId =>
+      $composableBuilder(column: $table.clientId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get weekStart =>
+      $composableBuilder(column: $table.weekStart, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get weightKg =>
+      $composableBuilder(column: $table.weightKg, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<double> get waistCm =>
+      $composableBuilder(column: $table.waistCm, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get note => $composableBuilder(column: $table.note, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get rev => $composableBuilder(column: $table.rev, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get dirty => $composableBuilder(column: $table.dirty, builder: (column) => ColumnFilters(column));
+}
+
+class $$CheckinsTableOrderingComposer extends Composer<_$AppDb, $CheckinsTable> {
+  $$CheckinsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get clientId =>
+      $composableBuilder(column: $table.clientId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get weekStart =>
+      $composableBuilder(column: $table.weekStart, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get weightKg =>
+      $composableBuilder(column: $table.weightKg, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<double> get waistCm =>
+      $composableBuilder(column: $table.waistCm, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get note =>
+      $composableBuilder(column: $table.note, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get rev => $composableBuilder(column: $table.rev, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get dirty =>
+      $composableBuilder(column: $table.dirty, builder: (column) => ColumnOrderings(column));
+}
+
+class $$CheckinsTableAnnotationComposer extends Composer<_$AppDb, $CheckinsTable> {
+  $$CheckinsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get clientId => $composableBuilder(column: $table.clientId, builder: (column) => column);
+
+  GeneratedColumn<String> get weekStart => $composableBuilder(column: $table.weekStart, builder: (column) => column);
+
+  GeneratedColumn<double> get weightKg => $composableBuilder(column: $table.weightKg, builder: (column) => column);
+
+  GeneratedColumn<double> get waistCm => $composableBuilder(column: $table.waistCm, builder: (column) => column);
+
+  GeneratedColumn<String> get note => $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<int> get rev => $composableBuilder(column: $table.rev, builder: (column) => column);
+
+  GeneratedColumn<bool> get dirty => $composableBuilder(column: $table.dirty, builder: (column) => column);
+}
+
+class $$CheckinsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDb,
+          $CheckinsTable,
+          Checkin,
+          $$CheckinsTableFilterComposer,
+          $$CheckinsTableOrderingComposer,
+          $$CheckinsTableAnnotationComposer,
+          $$CheckinsTableCreateCompanionBuilder,
+          $$CheckinsTableUpdateCompanionBuilder,
+          (Checkin, BaseReferences<_$AppDb, $CheckinsTable, Checkin>),
+          Checkin,
+          PrefetchHooks Function()
+        > {
+  $$CheckinsTableTableManager(_$AppDb db, $CheckinsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () => $$CheckinsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () => $$CheckinsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () => $$CheckinsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> clientId = const Value.absent(),
+                Value<String> weekStart = const Value.absent(),
+                Value<double> weightKg = const Value.absent(),
+                Value<double?> waistCm = const Value.absent(),
+                Value<String?> note = const Value.absent(),
+                Value<int> rev = const Value.absent(),
+                Value<bool> dirty = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CheckinsCompanion(
+                clientId: clientId,
+                weekStart: weekStart,
+                weightKg: weightKg,
+                waistCm: waistCm,
+                note: note,
+                rev: rev,
+                dirty: dirty,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String clientId,
+                required String weekStart,
+                required double weightKg,
+                Value<double?> waistCm = const Value.absent(),
+                Value<String?> note = const Value.absent(),
+                Value<int> rev = const Value.absent(),
+                Value<bool> dirty = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CheckinsCompanion.insert(
+                clientId: clientId,
+                weekStart: weekStart,
+                weightKg: weightKg,
+                waistCm: waistCm,
+                note: note,
+                rev: rev,
+                dirty: dirty,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CheckinsTable, Checkin>(table),
+                  BaseReferences<_$AppDb, $CheckinsTable, Checkin>(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CheckinsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDb,
+      $CheckinsTable,
+      Checkin,
+      $$CheckinsTableFilterComposer,
+      $$CheckinsTableOrderingComposer,
+      $$CheckinsTableAnnotationComposer,
+      $$CheckinsTableCreateCompanionBuilder,
+      $$CheckinsTableUpdateCompanionBuilder,
+      (Checkin, BaseReferences<_$AppDb, $CheckinsTable, Checkin>),
+      Checkin,
+      PrefetchHooks Function()
+    >;
 
 class $AppDbManager {
   final _$AppDb _db;
@@ -4480,4 +5057,5 @@ class $AppDbManager {
   $$WorkoutSessionsTableTableManager get workoutSessions =>
       $$WorkoutSessionsTableTableManager(_db, _db.workoutSessions);
   $$WorkoutSetsTableTableManager get workoutSets => $$WorkoutSetsTableTableManager(_db, _db.workoutSets);
+  $$CheckinsTableTableManager get checkins => $$CheckinsTableTableManager(_db, _db.checkins);
 }
