@@ -6,6 +6,7 @@ import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
 import '../core/clock.dart';
+import '../core/cookshare.dart';
 import '../core/templates.dart';
 import '../core/nutrition.dart';
 import 'api.dart';
@@ -179,6 +180,27 @@ class Repository {
           ),
         );
     return id;
+  }
+
+  /// What the person usually eats, per slot: each slot's most recent day with food before [forDate].
+  Future<List<MenuSlot>> usualMenu(List<Slot> slots, String forDate) async {
+    final out = <MenuSlot>[];
+    for (final s in slots) {
+      final from = await db.watchRepeatSource(forDate, s.id).first;
+      if (from == null) continue;
+      final logs =
+          await (db.select(db.mealLogs)
+                ..where((t) => t.logDate.equals(from) & t.slotId.equals(s.id) & t.deleted.equals(false))
+                ..orderBy([(t) => OrderingTerm.asc(t.updatedAt)]))
+              .get();
+      final lines = <MenuLine>[];
+      for (final l in logs) {
+        final food = await foodById(l.foodId, fetchIfMissing: false);
+        lines.add(MenuLine(name: l.foodName, local: food?.nameLocal, unit: l.unit, qty: l.qty));
+      }
+      out.add(MenuSlot(name: s.name, timeHhmm: s.timeHhmm, lines: lines));
+    }
+    return out;
   }
 
   /// Copies the last time this slot had food (an earlier day) onto [date].

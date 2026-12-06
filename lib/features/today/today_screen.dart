@@ -10,6 +10,7 @@ import '../../data/db.dart';
 import '../../data/providers.dart';
 import '../../widgets/widgets.dart';
 import 'add_food_sheet.dart';
+import 'cook_share_sheet.dart';
 import 'gap_card.dart';
 import 'meals_sheet.dart';
 
@@ -191,6 +192,12 @@ class _Header extends ConsumerWidget {
               Text(DateFormat('EEEE, d MMM').format(Ist.parseDate(date)), style: t.headlineMedium),
             ],
           ),
+        ),
+        IconButton(
+          key: const Key('cook-share'),
+          tooltip: 'Share menu with the cook',
+          onPressed: () => showCookShareSheet(context, ref.read(slotsProvider).value ?? const []),
+          icon: const Icon(Icons.ios_share, color: BColors.muted),
         ),
         const SyncBadge(),
       ],

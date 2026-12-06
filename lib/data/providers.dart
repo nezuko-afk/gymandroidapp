@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:connectivity_plus/connectivity_plus.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../core/appetite.dart';
 import '../core/clock.dart';
@@ -355,3 +356,12 @@ class HungerLevel extends Notifier<int?> {
 }
 
 final hungerProvider = NotifierProvider<HungerLevel, int?>(HungerLevel.new);
+
+// ---------------- cook share ----------------
+
+/// Opens the phone's share sheet (WhatsApp is one of the targets). Overridden in tests.
+final shareTextProvider = Provider<Future<void> Function(String)>(
+  (ref) => (text) async {
+    await SharePlus.instance.share(ShareParams(text: text));
+  },
+);
