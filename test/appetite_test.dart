@@ -211,6 +211,7 @@ void main() {
     await settle();
     expect(find.text('Close the gap'), findsOneWidget);
     expect(find.textContaining('900 kcal left'), findsOneWidget);
+    expect(find.textContaining('no meals left today'), findsOneWidget, reason: 'no slots ahead');
     expect(find.text('Easy extras to add'), findsOneWidget);
     expect(find.textContaining('Full cream milk'), findsOneWidget, reason: 'one drink after two dense add-ons');
 

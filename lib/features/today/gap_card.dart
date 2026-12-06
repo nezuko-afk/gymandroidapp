@@ -71,11 +71,11 @@ class GapCard extends ConsumerWidget {
       loggedToday: {for (final l in logged) l.foodId},
     );
 
-    final plan = split.extra > 0
+    final plan = ahead == 0
+        ? 'no meals left today, so a snack and a drink can close part of it'
+        : split.extra > 0
         ? '${split.plates} plates of about ${split.perPlate} kcal (${split.extra} small extra '
               '${split.extra == 1 ? 'snack' : 'snacks'})'
-        : ahead == 0
-        ? 'one small plate of about ${split.perPlate} kcal'
         : '${split.plates} ${split.plates == 1 ? 'meal' : 'meals'} to go, about ${split.perPlate} kcal each';
 
     return Padding(
