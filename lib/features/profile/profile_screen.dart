@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/nutrition.dart';
@@ -91,6 +92,19 @@ class ProfileScreen extends ConsumerWidget {
                 ),
               ),
             ],
+            const SectionHeader('Gym'),
+            BCard(
+              key: const Key('open-gym'),
+              onTap: () => context.push('/gym'),
+              child: const Row(
+                children: [
+                  Icon(Icons.fitness_center, color: BColors.lime),
+                  SizedBox(width: 12),
+                  Expanded(child: Text('My gym · join, trainers, privacy')),
+                  Icon(Icons.chevron_right, color: BColors.muted),
+                ],
+              ),
+            ),
             const SectionHeader('Reminders'),
             BCard(
               child: SwitchListTile(
