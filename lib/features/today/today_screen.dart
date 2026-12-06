@@ -10,6 +10,7 @@ import '../../data/db.dart';
 import '../../data/providers.dart';
 import '../../widgets/widgets.dart';
 import 'add_food_sheet.dart';
+import 'gap_card.dart';
 import 'meals_sheet.dart';
 
 class TodayScreen extends ConsumerStatefulWidget {
@@ -67,6 +68,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   void initState() {
     super.initState();
     Future.microtask(() => ref.read(syncProvider.notifier).refreshDay(ref.read(selectedDateProvider)));
+    // Best effort: the engine also works from whatever foods are already on the phone.
+    Future.microtask(() => ref.read(repoProvider).refreshSuggestionFoods().catchError((_) {}));
   }
 
   @override
@@ -99,6 +102,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                 _WeekStrip(selected: date),
                 const SizedBox(height: 18),
                 _SummaryCard(total: total, targets: targets, seed: Ist.parseDate(date).day + logs.length),
+                if (isToday && targets != null)
+                  GapCard(date: date, left: targets.kcal - total.kcal, slots: slots, slotId: _currentSlotId(slots)),
                 SectionHeader(isToday ? "Today's meals" : 'Meals', trailing: Text(countLabel(logs.length, 'item'))),
                 for (final s in slots) ...[
                   _SlotCard(

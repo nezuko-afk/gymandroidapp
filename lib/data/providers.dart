@@ -4,6 +4,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/appetite.dart';
 import '../core/clock.dart';
 import '../core/config.dart';
 import '../core/nutrition.dart';
@@ -318,3 +319,39 @@ final reminderSchedulerProvider = Provider<void>((ref) {
 });
 
 final templatesProvider = StreamProvider<List<MealTemplate>>((ref) => ref.watch(repoProvider).watchTemplates());
+
+// ---------------- appetite engine ----------------
+
+/// Foods the engine may suggest, from the phone's own copy.
+final suggestionFoodsProvider = StreamProvider<List<Food>>((ref) => ref.watch(dbProvider).watchSuggestionFoods());
+
+/// What the person usually eats in one go, from the last 14 days.
+final comfortableMealProvider = StreamProvider<double>(
+  (ref) =>
+      ref.watch(dbProvider).watchMealKcal(Ist.date(Ist.now().subtract(const Duration(days: 14)))).map(comfortableMeal),
+);
+
+const hungerValidFor = Duration(hours: 3);
+
+/// The last 1–5 hunger answer, kept for three hours (null = not asked / expired).
+class HungerLevel extends Notifier<int?> {
+  @override
+  int? build() {
+    ref.read(dbProvider).readJson('hunger').then((j) {
+      if (!ref.mounted || j == null) return;
+      final at = DateTime.tryParse('${j['at']}');
+      final level = j['level'];
+      if (at != null && level is int && Ist.now().difference(at) < hungerValidFor) state = level;
+    });
+    return null;
+  }
+
+  Future<void> set(int? level) async {
+    state = level;
+    if (level != null) {
+      await ref.read(dbProvider).writeJson('hunger', {'at': Ist.now().toIso8601String(), 'level': level});
+    }
+  }
+}
+
+final hungerProvider = NotifierProvider<HungerLevel, int?>(HungerLevel.new);

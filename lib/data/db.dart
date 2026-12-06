@@ -326,6 +326,18 @@ class AppDb extends _$AppDb {
   Stream<List<MealTemplate>> watchTemplates() =>
       (select(mealTemplates)..orderBy([(t) => OrderingTerm.desc(t.createdAt)])).watch();
 
+  /// Foods the Appetite Engine can suggest (dense or liquid).
+  Stream<List<Food>> watchSuggestionFoods() =>
+      (select(foods)..where((f) => f.isDense.equals(true) | f.isLiquid.equals(true))).watch();
+
+  /// kcal of each (day, slot) meal logged from [from] on, for the person's usual meal size.
+  Stream<List<double>> watchMealKcal(String from) => customSelect(
+    'SELECT SUM(kcal) AS k FROM meal_logs WHERE deleted = 0 AND slot_id IS NOT NULL AND log_date >= ? '
+    'GROUP BY log_date, slot_id',
+    variables: [Variable.withString(from)],
+    readsFrom: {mealLogs},
+  ).map((r) => r.read<double>('k')).watch();
+
   Future<void> wipe() => transaction(() async {
     for (final t in allTables) {
       await delete(t).go();

@@ -110,6 +110,13 @@ class Repository {
     return foods;
   }
 
+  /// Fetches every dense/liquid food (with units) into the phone, so suggestions also work offline.
+  Future<void> refreshSuggestionFoods() async {
+    final res = await api.get('/foods/suggest') as Map<String, dynamic>;
+    final foods = (res['foods'] as List).cast<Map<String, dynamic>>().map(_foodFromJson).toList();
+    await db.batch((b) => b.insertAllOnConflictUpdate(db.foods, foods));
+  }
+
   Future<Food?> foodById(String id, {bool fetchIfMissing = true}) async {
     final local = await (db.select(db.foods)..where((f) => f.id.equals(id))).getSingleOrNull();
     if (local != null || !fetchIfMissing) return local;
@@ -141,20 +148,22 @@ class Repository {
   Stream<List<MealLog>> watchDay(String date) => db.watchDay(date);
   Stream<int> watchPending() => db.watchPendingCount();
 
-  Future<void> addLog({
+  /// Returns the new entry's client id.
+  Future<String> addLog({
     required Food food,
     required String date,
     required String? slotId,
     required String unit,
     required double qty,
     required double grams,
-  }) {
+  }) async {
     final m = food.macrosFor(grams);
-    return db
+    final id = _uuid.v4();
+    await db
         .into(db.mealLogs)
         .insert(
           MealLogsCompanion.insert(
-            clientId: _uuid.v4(),
+            clientId: id,
             logDate: date,
             slotId: Value(slotId),
             foodId: food.id,
@@ -169,6 +178,7 @@ class Repository {
             updatedAt: Ist.stamp(),
           ),
         );
+    return id;
   }
 
   /// Copies the last time this slot had food (an earlier day) onto [date].
