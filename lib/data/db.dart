@@ -296,6 +296,13 @@ class AppDb extends _$AppDb {
     readsFrom: {workoutSessions},
   ).map((r) => r.read<int>('n')).watch().map((l) => l.single);
 
+  /// Most recent day before [date] that has food in [slotId] (null if none).
+  Stream<String?> watchRepeatSource(String date, String slotId) => customSelect(
+    'SELECT MAX(log_date) AS d FROM meal_logs WHERE deleted = 0 AND slot_id = ? AND log_date < ?',
+    variables: [Variable.withString(slotId), Variable.withString(date)],
+    readsFrom: {mealLogs},
+  ).map((r) => r.read<String?>('d')).watch().map((l) => l.single);
+
   Future<void> wipe() => transaction(() async {
     for (final t in allTables) {
       await delete(t).go();

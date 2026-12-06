@@ -22,6 +22,37 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   // Hidden while scrolling down so it never sits on a "+" or a kcal figure.
   bool _fabVisible = true;
 
+  static Future<void> _repeat(BuildContext context, WidgetRef ref, String date, String slotId) async {
+    final repo = ref.read(repoProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    final r = await repo.repeatSlot(date: date, slotId: slotId);
+    if (r == null) return;
+    ref.read(syncProvider.notifier).schedule(const Duration(seconds: 1));
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('Added ${countLabel(r.ids.length, 'item')} from ${_dayLabel(r.from)}'),
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () async {
+              for (final id in r.ids) {
+                await repo.deleteLog(id);
+              }
+            },
+          ),
+        ),
+      );
+  }
+
+  /// "yesterday", or "Mon 30 Nov".
+  static String _dayLabel(String ymd) {
+    final d = Ist.parseDate(ymd);
+    return ymd == Ist.date(Ist.now().subtract(const Duration(days: 1)))
+        ? 'yesterday'
+        : DateFormat('EEE d MMM').format(d);
+  }
+
   bool _onScroll(UserScrollNotification n) {
     final atEnd = n.metrics.pixels >= n.metrics.maxScrollExtent - 4;
     final show = n.direction == ScrollDirection.forward || atEnd || n.metrics.pixels <= 0;
@@ -75,6 +106,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                     items: logs.where((l) => l.slotId == s.id).toList(),
                     highlight: isToday && _isCurrentSlot(slots, s),
                     onAdd: () => showAddFoodSheet(context, date: date, slotId: s.id),
+                    repeatFrom: ref.watch(repeatSourceProvider((date, s.id))).value,
+                    onRepeat: () => _repeat(context, ref, date, s.id),
                   ),
                   const SizedBox(height: 10),
                 ],
@@ -348,12 +381,16 @@ class _SlotCard extends StatelessWidget {
     required this.items,
     required this.onAdd,
     this.highlight = false,
+    this.repeatFrom,
+    this.onRepeat,
   });
   final String name;
   final String? time;
   final List<MealLog> items;
   final VoidCallback onAdd;
   final bool highlight;
+  final String? repeatFrom;
+  final VoidCallback? onRepeat;
 
   @override
   Widget build(BuildContext context) {
@@ -394,6 +431,16 @@ class _SlotCard extends StatelessWidget {
                 AddButton(onTap: onAdd, tooltip: 'Add to $name'),
               ],
             ),
+            if (items.isEmpty && repeatFrom != null && onRepeat != null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: Key('repeat-$name'),
+                  onPressed: onRepeat,
+                  icon: const Icon(Icons.replay, size: 18),
+                  label: Text('Same as ${_TodayScreenState._dayLabel(repeatFrom!)}'),
+                ),
+              ),
             if (items.isNotEmpty) ...[
               const SizedBox(height: 12),
               const Divider(),

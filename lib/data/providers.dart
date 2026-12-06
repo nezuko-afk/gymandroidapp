@@ -264,3 +264,8 @@ final weekSummaryProvider = StreamProvider<WeekSummary>((ref) {
 final strengthProvider = StreamProvider<List<Strength>>(
   (ref) => ref.watch(dbProvider).watchWorkSets().map(strengthByExercise),
 );
+
+/// The earlier day "Same as last time" would copy for a slot (null = nothing to copy).
+final repeatSourceProvider = StreamProvider.autoDispose.family<String?, (String, String)>(
+  (ref, key) => ref.watch(dbProvider).watchRepeatSource(key.$1, key.$2),
+);

@@ -170,6 +170,44 @@ class Repository {
         );
   }
 
+  /// Copies the last time this slot had food (an earlier day) onto [date].
+  /// Returns the new entries' client ids and the day copied from; null if there is nothing to copy.
+  Future<({List<String> ids, String from})?> repeatSlot({required String date, required String slotId}) async {
+    final from = await db.watchRepeatSource(date, slotId).first;
+    if (from == null) return null;
+    final src = await (db.select(
+      db.mealLogs,
+    )..where((t) => t.logDate.equals(from) & t.slotId.equals(slotId) & t.deleted.equals(false))).get();
+    if (src.isEmpty) return null;
+    final ids = <String>[];
+    await db.transaction(() async {
+      for (final l in src) {
+        final id = _uuid.v4();
+        ids.add(id);
+        await db
+            .into(db.mealLogs)
+            .insert(
+              MealLogsCompanion.insert(
+                clientId: id,
+                logDate: date,
+                slotId: Value(slotId),
+                foodId: l.foodId,
+                foodName: l.foodName,
+                unit: Value(l.unit),
+                qty: Value(l.qty),
+                grams: l.grams,
+                kcal: l.kcal,
+                protein: l.protein,
+                carbs: l.carbs,
+                fat: l.fat,
+                updatedAt: Ist.stamp(),
+              ),
+            );
+      }
+    });
+    return (ids: ids, from: from);
+  }
+
   Future<void> updateLog(
     MealLog log, {
     required String unit,
