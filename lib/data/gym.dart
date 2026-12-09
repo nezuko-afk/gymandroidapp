@@ -72,6 +72,13 @@ class GymApi {
   Future<List<Map<String, dynamic>>> assignments(String g) async =>
       _list(await _api.get('/gyms/$g/assignments'), 'assignments');
 
+  /// A trainer's approved clients (name only).
+  Future<List<Map<String, dynamic>>> clients(String g) async => _list(await _api.get('/gyms/$g/clients'), 'clients');
+
+  /// One client's check-ins. The server decides access and records the read.
+  Future<List<Map<String, dynamic>>> clientCheckins(String g, String memberId) async =>
+      _list(await _api.get('/gyms/$g/members/$memberId/checkins'), 'checkins');
+
   Future<void> requestTrainer(String g, {required String trainer, required String me}) async =>
       _api.post('/gyms/$g/assignments', {'trainer_member_id': trainer, 'trainee_member_id': me});
 

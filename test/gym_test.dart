@@ -259,13 +259,64 @@ void main() {
         ],
       },
     );
+    s.on('GET /gyms/9/clients', (_) => {'clients': []});
     await pump(tester, s, size: const Size(320, 640));
-    expect(find.textContaining('Your assigned clients will appear here'), findsOneWidget);
+    expect(find.textContaining('No clients yet'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     final off = FakeServer()..offline = true;
     await pump(tester, off);
     expect(find.textContaining('online'), findsWidgets);
+  });
+
+  testWidgets('trainer: sees clients and check-ins; a refusal shows the reason', (tester) async {
+    final s = FakeServer();
+    s.on(
+      'GET /gyms',
+      (_) => {
+        'gyms': [
+          _gym(['TRAINER']),
+        ],
+      },
+    );
+    s.on(
+      'GET /gyms/9/clients',
+      (_) => {
+        'clients': [
+          {'assignment_id': '70', 'member_id': '6', 'name': 'Asha'},
+          {'assignment_id': '71', 'member_id': '8', 'name': 'Dev'},
+        ],
+      },
+    );
+    s.on(
+      'GET /gyms/9/members/6/checkins',
+      (_) => {
+        'checkins': [
+          {'week_start': '2026-12-07', 'weight_kg': '64.2', 'waist_cm': '', 'note': 'good week'},
+          {'week_start': '2026-11-30', 'weight_kg': '63.5', 'waist_cm': '78', 'note': ''},
+          {'week_start': '2026-11-23', 'weight_kg': '62.9', 'waist_cm': '', 'note': ''},
+        ],
+      },
+    );
+    s.on(
+      'GET /gyms/9/members/8/checkins',
+      (_) => http.Response(jsonEncode({'error': 'member has not shared health data'}), 403),
+    );
+    await pump(tester, s);
+    expect(find.text('Asha'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('client-6')));
+    await settle(tester);
+    expect(find.byKey(const Key('latest-weight')), findsOneWidget);
+    expect(find.text('64.2 kg'), findsWidgets);
+    expect(find.text('+1.3 kg since first'), findsOneWidget);
+    expect(find.textContaining('the member can see that you looked'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('client-back')));
+    await settle(tester);
+
+    await tester.tap(find.byKey(const Key('client-8')));
+    await settle(tester);
+    expect(find.text('member has not shared health data'), findsOneWidget);
   });
 }
 

@@ -323,14 +323,7 @@ class _GymView extends ConsumerWidget {
         ),
         if (gym.isTrainee) _TraineeSection(gym: gym),
         if (gym.isAdmin) _AdminSection(gym: gym),
-        if (gym.isTrainer && !gym.isAdmin)
-          const Padding(
-            padding: EdgeInsets.only(top: 12),
-            child: Text(
-              'Your assigned clients will appear here in an update soon.',
-              style: TextStyle(color: BColors.muted),
-            ),
-          ),
+        if (gym.isTrainer) _TrainerSection(gym: gym),
         if (!gym.isTrainee && !gym.isAdmin && !gym.isTrainer)
           const Padding(
             padding: EdgeInsets.only(top: 12),
@@ -853,4 +846,216 @@ class _AdminSectionState extends ConsumerState<_AdminSection> {
 class _AdminData {
   _AdminData(this.invitations, this.members, this.assignments, this.audit);
   final List<Map<String, dynamic>> invitations, members, assignments, audit;
+}
+
+// ---------------------------------------------------------------- trainer
+
+class _TrainerSection extends ConsumerStatefulWidget {
+  const _TrainerSection({required this.gym});
+  final GymInfo gym;
+  @override
+  ConsumerState<_TrainerSection> createState() => _TrainerSectionState();
+}
+
+class _TrainerSectionState extends ConsumerState<_TrainerSection> {
+  late Future<List<Map<String, dynamic>>> _clients = ref.read(gymApiProvider).clients(widget.gym.gymId);
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<Map<String, dynamic>>>(
+      future: _clients,
+      builder: (context, snap) {
+        Widget body;
+        if (snap.connectionState != ConnectionState.done) {
+          body = const Padding(
+            padding: EdgeInsets.all(12),
+            child: Center(child: CircularProgressIndicator()),
+          );
+        } else if (snap.hasError) {
+          body = OutlinedButton(
+            onPressed: () => setState(() {
+              _clients = ref.read(gymApiProvider).clients(widget.gym.gymId);
+            }),
+            child: const Text("Couldn't load. Try again"),
+          );
+        } else if (snap.data!.isEmpty) {
+          body = const Text(
+            'No clients yet. They appear here once a member picks you and the request is approved.',
+            style: TextStyle(color: BColors.muted),
+          );
+        } else {
+          body = Column(
+            children: [
+              for (final c in snap.data!)
+                ListTile(
+                  key: Key('client-${c['member_id']}'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('${c['name']}'),
+                  trailing: const Icon(Icons.chevron_right, color: BColors.muted),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          ClientScreen(gym: widget.gym, memberId: '${c['member_id']}', name: '${c['name']}'),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SectionHeader('Your clients'),
+            BCard(child: body),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// One client's weekly check-ins, as seen by their approved trainer.
+class ClientScreen extends ConsumerStatefulWidget {
+  const ClientScreen({super.key, required this.gym, required this.memberId, required this.name});
+  final GymInfo gym;
+  final String memberId;
+  final String name;
+  @override
+  ConsumerState<ClientScreen> createState() => _ClientScreenState();
+}
+
+class _ClientScreenState extends ConsumerState<ClientScreen> {
+  late final Future<List<Map<String, dynamic>>> _data = ref
+      .read(gymApiProvider)
+      .clientCheckins(widget.gym.gymId, widget.memberId);
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Scaffold(
+      body: SafeArea(
+        child: ListView(
+          padding: pagePadding(context),
+          children: [
+            Row(
+              children: [
+                IconButton(
+                  key: const Key('client-back'),
+                  tooltip: 'Back',
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.arrow_back),
+                ),
+                Expanded(
+                  child: Text(widget.name, style: t.headlineMedium, overflow: TextOverflow.ellipsis),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Each time you open this, the member can see that you looked.',
+              style: TextStyle(color: BColors.muted, fontSize: 12),
+            ),
+            const SizedBox(height: 12),
+            FutureBuilder<List<Map<String, dynamic>>>(
+              future: _data,
+              builder: (context, snap) {
+                if (snap.connectionState != ConnectionState.done) {
+                  return const Padding(
+                    padding: EdgeInsets.all(40),
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                }
+                if (snap.hasError) {
+                  final e = snap.error;
+                  return BCard(
+                    child: Text(
+                      e is ApiException && e.isOffline
+                          ? 'You need to be online to see this.'
+                          : e is ApiException
+                          ? e.message
+                          : "Couldn't load. Please try again.",
+                    ),
+                  );
+                }
+                final rows = snap.data!;
+                if (rows.isEmpty) {
+                  return const BCard(
+                    child: Text('No check-ins yet.', style: TextStyle(color: BColors.muted)),
+                  );
+                }
+                final w = [for (final r in rows) double.tryParse('${r['weight_kg']}')].whereType<double>().toList();
+                final change = w.length > 1 ? w.first - w.last : null; // rows are newest first
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (w.isNotEmpty)
+                      BCard(
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text('Latest', style: TextStyle(color: BColors.muted, fontSize: 12)),
+                                  Text(
+                                    '${w.first.toStringAsFixed(1)} kg',
+                                    key: const Key('latest-weight'),
+                                    style: t.titleLarge,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (change != null)
+                              Text(
+                                '${change >= 0 ? '+' : ''}${change.toStringAsFixed(1)} kg since first',
+                                key: const Key('weight-change'),
+                              ),
+                          ],
+                        ),
+                      ),
+                    const SectionHeader('Weekly check-ins'),
+                    BCard(
+                      child: Column(
+                        children: [
+                          for (final r in rows)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 5),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  SizedBox(
+                                    width: 96,
+                                    child: Text('${r['week_start']}', style: const TextStyle(color: BColors.muted)),
+                                  ),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          '${r['weight_kg']} kg'
+                                          '${'${r['waist_cm'] ?? ''}'.isNotEmpty ? '  ·  waist ${r['waist_cm']} cm' : ''}',
+                                        ),
+                                        if ('${r['note'] ?? ''}'.isNotEmpty)
+                                          Text(
+                                            '${r['note']}',
+                                            style: const TextStyle(color: BColors.muted, fontSize: 12),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
