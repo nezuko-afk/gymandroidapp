@@ -60,7 +60,8 @@ void main() {
   });
 
   test('weeklyRate is the least-squares slope over the last four weeks', () {
-    Checkin c(String w, double kg) => Checkin(clientId: w, weekStart: w, weightKg: kg, rev: 0, dirty: false);
+    Checkin c(String w, double kg) =>
+        Checkin(clientId: w, weekStart: w, weightKg: kg, rev: 0, dirty: false, photoState: 'none');
     final rows = [c('2030-01-28', 59.5), c('2030-01-21', 59.0), c('2030-01-14', 58.5), c('2030-01-07', 58.0)];
     expect(weeklyRate(rows)!, closeTo(0.5, 0.001));
     expect(weeklyRate([rows.first]), isNull);

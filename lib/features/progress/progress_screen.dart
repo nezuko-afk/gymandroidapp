@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -8,6 +10,7 @@ import '../../core/nutrition.dart';
 import '../../core/progress.dart';
 import '../../core/theme.dart';
 import '../../data/db.dart';
+import '../../data/photos.dart';
 import '../../data/providers.dart';
 import '../../widgets/widgets.dart';
 import '../today/today_screen.dart' show SyncBadge;
@@ -197,6 +200,7 @@ class _ProgressScreenState extends ConsumerState<ProgressScreen> {
                       onTap: () => showCheckinSheet(context, week: c.weekStart, existing: c),
                       child: Row(
                         children: [
+                          if (c.photoState != 'none') ...[CheckinThumb(c), const SizedBox(width: 12)],
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -306,6 +310,8 @@ class _CheckinSheetState extends ConsumerState<_CheckinSheet> {
   late final _kg = TextEditingController(text: widget.existing?.weightKg.toString() ?? '');
   late final _waist = TextEditingController(text: widget.existing?.waistCm?.toString() ?? '');
   late final _note = TextEditingController(text: widget.existing?.note ?? '');
+  String _photoType = 'front';
+  String? _newPhoto; // a file picked in this sheet, queued on Save
 
   double? _num(TextEditingController c) => double.tryParse(c.text.trim().replaceAll(',', '.'));
 
@@ -324,6 +330,20 @@ class _CheckinSheetState extends ConsumerState<_CheckinSheet> {
     super.dispose();
   }
 
+  Future<void> _pickPhoto(PhotoSource source) async {
+    try {
+      final path = await ref
+          .read(photoPickerProvider)
+          .pick(source, '${widget.week}-${DateTime.now().millisecondsSinceEpoch}');
+      if (path != null && mounted) setState(() => _newPhoto = path);
+    } on Exception {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Could not open the camera or gallery.')));
+      }
+    }
+  }
+
   Future<void> _save() async {
     await ref
         .read(repoProvider)
@@ -332,6 +352,8 @@ class _CheckinSheetState extends ConsumerState<_CheckinSheet> {
           weightKg: _num(_kg)!,
           waistCm: _waist.text.trim().isEmpty ? null : _num(_waist),
           note: _note.text.trim().isEmpty ? null : _note.text.trim(),
+          photoPath: _newPhoto,
+          photoType: _newPhoto == null ? null : _photoType,
         );
     if (mounted) Navigator.pop(context);
     ref.read(syncProvider.notifier).schedule(const Duration(seconds: 1));
@@ -373,6 +395,59 @@ class _CheckinSheetState extends ConsumerState<_CheckinSheet> {
             controller: _note,
             maxLength: 500,
             decoration: const InputDecoration(labelText: 'Note, optional'),
+          ),
+          const SizedBox(height: 12),
+          Text('Progress photo, optional', style: t.titleSmall),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              Pill(
+                'Front',
+                tone: _photoType == 'front' ? PillTone.lime : PillTone.outline,
+                onTap: () => setState(() => _photoType = 'front'),
+              ),
+              Pill(
+                'Forearm veins',
+                tone: _photoType == 'vein_forearm' ? PillTone.lime : PillTone.outline,
+                onTap: () => setState(() => _photoType = 'vein_forearm'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (_newPhoto != null) ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.file(
+                    File(_newPhoto!),
+                    key: const Key('photo-preview'),
+                    width: 56,
+                    height: 56,
+                    fit: BoxFit.cover,
+                    cacheWidth: 160,
+                  ),
+                ),
+              ] else if (widget.existing != null && widget.existing!.photoState != 'none') ...[
+                CheckinThumb(widget.existing!),
+              ],
+              OutlinedButton.icon(
+                key: const Key('photo-camera'),
+                onPressed: () => _pickPhoto(PhotoSource.camera),
+                icon: const Icon(Icons.photo_camera_outlined),
+                label: const Text('Camera'),
+              ),
+              OutlinedButton.icon(
+                key: const Key('photo-gallery'),
+                onPressed: () => _pickPhoto(PhotoSource.gallery),
+                icon: const Icon(Icons.photo_library_outlined),
+                label: const Text('Gallery'),
+              ),
+            ],
           ),
           const SizedBox(height: 8),
           SizedBox(
@@ -484,6 +559,56 @@ class _StrengthRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// A small picture for a check-in: the local file while it is on the phone, else the cloud copy.
+class CheckinThumb extends ConsumerWidget {
+  const CheckinThumb(this.checkin, {super.key});
+  final Checkin checkin;
+
+  static const double size = 48;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final path = checkin.photoPath;
+    Widget img;
+    if (path != null && File(path).existsSync()) {
+      img = Image.file(File(path), width: size, height: size, fit: BoxFit.cover, cacheWidth: 144);
+    } else if (checkin.photoKey != null) {
+      final url = ref.watch(photoUrlProvider(checkin.photoKey!)).value;
+      img = url == null
+          ? const Icon(Icons.image_outlined, color: BColors.muted)
+          : Image.network(
+              url,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              cacheWidth: 144,
+              errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined, color: BColors.muted),
+            );
+    } else {
+      img = const Icon(Icons.image_outlined, color: BColors.muted);
+    }
+    return Stack(
+      key: Key('thumb-${checkin.clientId}'),
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: Center(child: img),
+          ),
+        ),
+        if (checkin.photoState == 'pending')
+          const Positioned(
+            right: 2,
+            bottom: 2,
+            child: Icon(Icons.cloud_upload_outlined, size: 16, color: BColors.lime),
+          ),
+      ],
     );
   }
 }

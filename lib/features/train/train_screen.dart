@@ -25,6 +25,23 @@ String fmtKg(double kg) {
 /// Parses an IST stamp ("YYYY-MM-DD HH:mm:ss") to an instant.
 DateTime parseIst(String stamp) => DateTime.parse('${stamp.replaceFirst(' ', 'T')}+05:30');
 
+/// A session open (or logged) longer than this is almost certainly one that was never ended.
+const maxPlausibleSession = Duration(hours: 6);
+
+/// How long a finished session ran. Null when it is still open, or when the span is so long
+/// (a session left open overnight and ended later) that the number would be meaningless.
+Duration? sessionLength(String startedAt, String? endedAt) {
+  if (endedAt == null) return null;
+  final d = parseIst(endedAt).difference(parseIst(startedAt));
+  return d.isNegative || d > maxPlausibleSession ? null : d;
+}
+
+/// True for a session that was left open and is far past a normal workout.
+bool isStaleSession(String startedAt, String? endedAt, {DateTime? now}) {
+  final end = endedAt == null ? (now ?? DateTime.now()) : parseIst(endedAt);
+  return end.difference(parseIst(startedAt)) > maxPlausibleSession;
+}
+
 String fmtDuration(Duration d) {
   final h = d.inHours, m = d.inMinutes % 60, s = d.inSeconds % 60;
   String two(int n) => n.toString().padLeft(2, '0');
@@ -158,7 +175,9 @@ class _HistoryCard extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     final start = parseIst(summary.startedAt);
     final ist = Ist.now(start);
-    final mins = summary.endedAt == null ? null : parseIst(summary.endedAt!).difference(start).inMinutes;
+    final len = sessionLength(summary.startedAt, summary.endedAt);
+    final mins = len?.inMinutes;
+    final stale = isStaleSession(summary.startedAt, summary.endedAt);
     return BCard(
       onTap: () => showSessionDetail(context, summary),
       child: Column(
@@ -167,7 +186,10 @@ class _HistoryCard extends StatelessWidget {
           Row(
             children: [
               Expanded(child: Text(DateFormat('EEE, d MMM · HH:mm').format(ist), style: t.titleMedium)),
-              if (mins != null) Pill('$mins min', dense: true),
+              if (mins != null)
+                Pill('$mins min', dense: true)
+              else if (stale)
+                const Pill('left open', tone: PillTone.muted, dense: true),
             ],
           ),
           const SizedBox(height: 6),
@@ -359,7 +381,10 @@ class _ActiveWorkoutState extends ConsumerState<_ActiveWorkout> {
                 const SizedBox(height: 12),
                 TileRow(
                   children: [
-                    StatTile(value: fmtDuration(elapsed), label: 'elapsed'),
+                    StatTile(
+                      value: elapsed > maxPlausibleSession ? '6h+' : fmtDuration(elapsed),
+                      label: elapsed > maxPlausibleSession ? 'left open? finish it' : 'elapsed',
+                    ),
                     StatTile(value: '${sets.length}', label: sets.length == 1 ? 'set' : 'sets'),
                     StatTile(value: _int.format(workingVolume(sets)), label: 'kg volume'),
                   ],

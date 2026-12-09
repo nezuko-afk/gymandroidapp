@@ -3105,8 +3105,57 @@ class $CheckinsTable extends Checkins with TableInfo<$CheckinsTable, Checkin> {
     defaultConstraints: GeneratedColumn.constraintIsAlways('CHECK ("dirty" IN (0, 1))'),
     defaultValue: const Constant(true),
   );
+  static const VerificationMeta _photoTypeMeta = const VerificationMeta('photoType');
   @override
-  List<GeneratedColumn> get $columns => [clientId, weekStart, weightKg, waistCm, note, rev, dirty];
+  late final GeneratedColumn<String> photoType = GeneratedColumn<String>(
+    'photo_type',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _photoPathMeta = const VerificationMeta('photoPath');
+  @override
+  late final GeneratedColumn<String> photoPath = GeneratedColumn<String>(
+    'photo_path',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _photoKeyMeta = const VerificationMeta('photoKey');
+  @override
+  late final GeneratedColumn<String> photoKey = GeneratedColumn<String>(
+    'photo_key',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _photoStateMeta = const VerificationMeta('photoState');
+  @override
+  late final GeneratedColumn<String> photoState = GeneratedColumn<String>(
+    'photo_state',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('none'),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    clientId,
+    weekStart,
+    weightKg,
+    waistCm,
+    note,
+    rev,
+    dirty,
+    photoType,
+    photoPath,
+    photoKey,
+    photoState,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -3143,6 +3192,18 @@ class $CheckinsTable extends Checkins with TableInfo<$CheckinsTable, Checkin> {
     if (data.containsKey('dirty')) {
       context.handle(_dirtyMeta, dirty.isAcceptableOrUnknown(data['dirty']!, _dirtyMeta));
     }
+    if (data.containsKey('photo_type')) {
+      context.handle(_photoTypeMeta, photoType.isAcceptableOrUnknown(data['photo_type']!, _photoTypeMeta));
+    }
+    if (data.containsKey('photo_path')) {
+      context.handle(_photoPathMeta, photoPath.isAcceptableOrUnknown(data['photo_path']!, _photoPathMeta));
+    }
+    if (data.containsKey('photo_key')) {
+      context.handle(_photoKeyMeta, photoKey.isAcceptableOrUnknown(data['photo_key']!, _photoKeyMeta));
+    }
+    if (data.containsKey('photo_state')) {
+      context.handle(_photoStateMeta, photoState.isAcceptableOrUnknown(data['photo_state']!, _photoStateMeta));
+    }
     return context;
   }
 
@@ -3159,6 +3220,10 @@ class $CheckinsTable extends Checkins with TableInfo<$CheckinsTable, Checkin> {
       note: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}note']),
       rev: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}rev'])!,
       dirty: attachedDatabase.typeMapping.read(DriftSqlType.bool, data['${effectivePrefix}dirty'])!,
+      photoType: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}photo_type']),
+      photoPath: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}photo_path']),
+      photoKey: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}photo_key']),
+      photoState: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}photo_state'])!,
     );
   }
 
@@ -3176,6 +3241,13 @@ class Checkin extends DataClass implements Insertable<Checkin> {
   final String? note;
   final int rev;
   final bool dirty;
+
+  /// 'front' | 'vein_forearm'. The picture itself is a file on the phone (`photoPath`) until it is
+  /// uploaded; then `photoKey` is its place in the cloud bucket. `photoState`: none | pending | uploaded.
+  final String? photoType;
+  final String? photoPath;
+  final String? photoKey;
+  final String photoState;
   const Checkin({
     required this.clientId,
     required this.weekStart,
@@ -3184,6 +3256,10 @@ class Checkin extends DataClass implements Insertable<Checkin> {
     this.note,
     required this.rev,
     required this.dirty,
+    this.photoType,
+    this.photoPath,
+    this.photoKey,
+    required this.photoState,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3199,6 +3275,16 @@ class Checkin extends DataClass implements Insertable<Checkin> {
     }
     map['rev'] = Variable<int>(rev);
     map['dirty'] = Variable<bool>(dirty);
+    if (!nullToAbsent || photoType != null) {
+      map['photo_type'] = Variable<String>(photoType);
+    }
+    if (!nullToAbsent || photoPath != null) {
+      map['photo_path'] = Variable<String>(photoPath);
+    }
+    if (!nullToAbsent || photoKey != null) {
+      map['photo_key'] = Variable<String>(photoKey);
+    }
+    map['photo_state'] = Variable<String>(photoState);
     return map;
   }
 
@@ -3211,6 +3297,10 @@ class Checkin extends DataClass implements Insertable<Checkin> {
       note: note == null && nullToAbsent ? const Value.absent() : Value(note),
       rev: Value(rev),
       dirty: Value(dirty),
+      photoType: photoType == null && nullToAbsent ? const Value.absent() : Value(photoType),
+      photoPath: photoPath == null && nullToAbsent ? const Value.absent() : Value(photoPath),
+      photoKey: photoKey == null && nullToAbsent ? const Value.absent() : Value(photoKey),
+      photoState: Value(photoState),
     );
   }
 
@@ -3224,6 +3314,10 @@ class Checkin extends DataClass implements Insertable<Checkin> {
       note: serializer.fromJson<String?>(json['note']),
       rev: serializer.fromJson<int>(json['rev']),
       dirty: serializer.fromJson<bool>(json['dirty']),
+      photoType: serializer.fromJson<String?>(json['photoType']),
+      photoPath: serializer.fromJson<String?>(json['photoPath']),
+      photoKey: serializer.fromJson<String?>(json['photoKey']),
+      photoState: serializer.fromJson<String>(json['photoState']),
     );
   }
   @override
@@ -3237,6 +3331,10 @@ class Checkin extends DataClass implements Insertable<Checkin> {
       'note': serializer.toJson<String?>(note),
       'rev': serializer.toJson<int>(rev),
       'dirty': serializer.toJson<bool>(dirty),
+      'photoType': serializer.toJson<String?>(photoType),
+      'photoPath': serializer.toJson<String?>(photoPath),
+      'photoKey': serializer.toJson<String?>(photoKey),
+      'photoState': serializer.toJson<String>(photoState),
     };
   }
 
@@ -3248,6 +3346,10 @@ class Checkin extends DataClass implements Insertable<Checkin> {
     Value<String?> note = const Value.absent(),
     int? rev,
     bool? dirty,
+    Value<String?> photoType = const Value.absent(),
+    Value<String?> photoPath = const Value.absent(),
+    Value<String?> photoKey = const Value.absent(),
+    String? photoState,
   }) => Checkin(
     clientId: clientId ?? this.clientId,
     weekStart: weekStart ?? this.weekStart,
@@ -3256,6 +3358,10 @@ class Checkin extends DataClass implements Insertable<Checkin> {
     note: note.present ? note.value : this.note,
     rev: rev ?? this.rev,
     dirty: dirty ?? this.dirty,
+    photoType: photoType.present ? photoType.value : this.photoType,
+    photoPath: photoPath.present ? photoPath.value : this.photoPath,
+    photoKey: photoKey.present ? photoKey.value : this.photoKey,
+    photoState: photoState ?? this.photoState,
   );
   Checkin copyWithCompanion(CheckinsCompanion data) {
     return Checkin(
@@ -3266,6 +3372,10 @@ class Checkin extends DataClass implements Insertable<Checkin> {
       note: data.note.present ? data.note.value : this.note,
       rev: data.rev.present ? data.rev.value : this.rev,
       dirty: data.dirty.present ? data.dirty.value : this.dirty,
+      photoType: data.photoType.present ? data.photoType.value : this.photoType,
+      photoPath: data.photoPath.present ? data.photoPath.value : this.photoPath,
+      photoKey: data.photoKey.present ? data.photoKey.value : this.photoKey,
+      photoState: data.photoState.present ? data.photoState.value : this.photoState,
     );
   }
 
@@ -3278,13 +3388,18 @@ class Checkin extends DataClass implements Insertable<Checkin> {
           ..write('waistCm: $waistCm, ')
           ..write('note: $note, ')
           ..write('rev: $rev, ')
-          ..write('dirty: $dirty')
+          ..write('dirty: $dirty, ')
+          ..write('photoType: $photoType, ')
+          ..write('photoPath: $photoPath, ')
+          ..write('photoKey: $photoKey, ')
+          ..write('photoState: $photoState')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(clientId, weekStart, weightKg, waistCm, note, rev, dirty);
+  int get hashCode =>
+      Object.hash(clientId, weekStart, weightKg, waistCm, note, rev, dirty, photoType, photoPath, photoKey, photoState);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -3295,7 +3410,11 @@ class Checkin extends DataClass implements Insertable<Checkin> {
           other.waistCm == this.waistCm &&
           other.note == this.note &&
           other.rev == this.rev &&
-          other.dirty == this.dirty);
+          other.dirty == this.dirty &&
+          other.photoType == this.photoType &&
+          other.photoPath == this.photoPath &&
+          other.photoKey == this.photoKey &&
+          other.photoState == this.photoState);
 }
 
 class CheckinsCompanion extends UpdateCompanion<Checkin> {
@@ -3306,6 +3425,10 @@ class CheckinsCompanion extends UpdateCompanion<Checkin> {
   final Value<String?> note;
   final Value<int> rev;
   final Value<bool> dirty;
+  final Value<String?> photoType;
+  final Value<String?> photoPath;
+  final Value<String?> photoKey;
+  final Value<String> photoState;
   final Value<int> rowid;
   const CheckinsCompanion({
     this.clientId = const Value.absent(),
@@ -3315,6 +3438,10 @@ class CheckinsCompanion extends UpdateCompanion<Checkin> {
     this.note = const Value.absent(),
     this.rev = const Value.absent(),
     this.dirty = const Value.absent(),
+    this.photoType = const Value.absent(),
+    this.photoPath = const Value.absent(),
+    this.photoKey = const Value.absent(),
+    this.photoState = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   CheckinsCompanion.insert({
@@ -3325,6 +3452,10 @@ class CheckinsCompanion extends UpdateCompanion<Checkin> {
     this.note = const Value.absent(),
     this.rev = const Value.absent(),
     this.dirty = const Value.absent(),
+    this.photoType = const Value.absent(),
+    this.photoPath = const Value.absent(),
+    this.photoKey = const Value.absent(),
+    this.photoState = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : clientId = Value(clientId),
        weekStart = Value(weekStart),
@@ -3337,6 +3468,10 @@ class CheckinsCompanion extends UpdateCompanion<Checkin> {
     Expression<String>? note,
     Expression<int>? rev,
     Expression<bool>? dirty,
+    Expression<String>? photoType,
+    Expression<String>? photoPath,
+    Expression<String>? photoKey,
+    Expression<String>? photoState,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -3347,6 +3482,10 @@ class CheckinsCompanion extends UpdateCompanion<Checkin> {
       if (note != null) 'note': note,
       if (rev != null) 'rev': rev,
       if (dirty != null) 'dirty': dirty,
+      if (photoType != null) 'photo_type': photoType,
+      if (photoPath != null) 'photo_path': photoPath,
+      if (photoKey != null) 'photo_key': photoKey,
+      if (photoState != null) 'photo_state': photoState,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -3359,6 +3498,10 @@ class CheckinsCompanion extends UpdateCompanion<Checkin> {
     Value<String?>? note,
     Value<int>? rev,
     Value<bool>? dirty,
+    Value<String?>? photoType,
+    Value<String?>? photoPath,
+    Value<String?>? photoKey,
+    Value<String>? photoState,
     Value<int>? rowid,
   }) {
     return CheckinsCompanion(
@@ -3369,6 +3512,10 @@ class CheckinsCompanion extends UpdateCompanion<Checkin> {
       note: note ?? this.note,
       rev: rev ?? this.rev,
       dirty: dirty ?? this.dirty,
+      photoType: photoType ?? this.photoType,
+      photoPath: photoPath ?? this.photoPath,
+      photoKey: photoKey ?? this.photoKey,
+      photoState: photoState ?? this.photoState,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -3397,6 +3544,18 @@ class CheckinsCompanion extends UpdateCompanion<Checkin> {
     if (dirty.present) {
       map['dirty'] = Variable<bool>(dirty.value);
     }
+    if (photoType.present) {
+      map['photo_type'] = Variable<String>(photoType.value);
+    }
+    if (photoPath.present) {
+      map['photo_path'] = Variable<String>(photoPath.value);
+    }
+    if (photoKey.present) {
+      map['photo_key'] = Variable<String>(photoKey.value);
+    }
+    if (photoState.present) {
+      map['photo_state'] = Variable<String>(photoState.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -3413,6 +3572,10 @@ class CheckinsCompanion extends UpdateCompanion<Checkin> {
           ..write('note: $note, ')
           ..write('rev: $rev, ')
           ..write('dirty: $dirty, ')
+          ..write('photoType: $photoType, ')
+          ..write('photoPath: $photoPath, ')
+          ..write('photoKey: $photoKey, ')
+          ..write('photoState: $photoState, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -5131,6 +5294,10 @@ typedef $$CheckinsTableCreateCompanionBuilder = CheckinsCompanion Function({
   Value<String?> note,
   Value<int> rev,
   Value<bool> dirty,
+  Value<String?> photoType,
+  Value<String?> photoPath,
+  Value<String?> photoKey,
+  Value<String> photoState,
   Value<int> rowid,
 });
 typedef $$CheckinsTableUpdateCompanionBuilder = CheckinsCompanion Function({
@@ -5141,6 +5308,10 @@ typedef $$CheckinsTableUpdateCompanionBuilder = CheckinsCompanion Function({
   Value<String?> note,
   Value<int> rev,
   Value<bool> dirty,
+  Value<String?> photoType,
+  Value<String?> photoPath,
+  Value<String?> photoKey,
+  Value<String> photoState,
   Value<int> rowid,
 });
 
@@ -5169,6 +5340,18 @@ class $$CheckinsTableFilterComposer extends Composer<_$AppDb, $CheckinsTable> {
   ColumnFilters<int> get rev => $composableBuilder(column: $table.rev, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<bool> get dirty => $composableBuilder(column: $table.dirty, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get photoType =>
+      $composableBuilder(column: $table.photoType, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get photoPath =>
+      $composableBuilder(column: $table.photoPath, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get photoKey =>
+      $composableBuilder(column: $table.photoKey, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get photoState =>
+      $composableBuilder(column: $table.photoState, builder: (column) => ColumnFilters(column));
 }
 
 class $$CheckinsTableOrderingComposer extends Composer<_$AppDb, $CheckinsTable> {
@@ -5198,6 +5381,18 @@ class $$CheckinsTableOrderingComposer extends Composer<_$AppDb, $CheckinsTable> 
 
   ColumnOrderings<bool> get dirty =>
       $composableBuilder(column: $table.dirty, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get photoType =>
+      $composableBuilder(column: $table.photoType, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get photoPath =>
+      $composableBuilder(column: $table.photoPath, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get photoKey =>
+      $composableBuilder(column: $table.photoKey, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get photoState =>
+      $composableBuilder(column: $table.photoState, builder: (column) => ColumnOrderings(column));
 }
 
 class $$CheckinsTableAnnotationComposer extends Composer<_$AppDb, $CheckinsTable> {
@@ -5221,6 +5416,14 @@ class $$CheckinsTableAnnotationComposer extends Composer<_$AppDb, $CheckinsTable
   GeneratedColumn<int> get rev => $composableBuilder(column: $table.rev, builder: (column) => column);
 
   GeneratedColumn<bool> get dirty => $composableBuilder(column: $table.dirty, builder: (column) => column);
+
+  GeneratedColumn<String> get photoType => $composableBuilder(column: $table.photoType, builder: (column) => column);
+
+  GeneratedColumn<String> get photoPath => $composableBuilder(column: $table.photoPath, builder: (column) => column);
+
+  GeneratedColumn<String> get photoKey => $composableBuilder(column: $table.photoKey, builder: (column) => column);
+
+  GeneratedColumn<String> get photoState => $composableBuilder(column: $table.photoState, builder: (column) => column);
 }
 
 class $$CheckinsTableTableManager
@@ -5255,6 +5458,10 @@ class $$CheckinsTableTableManager
                 Value<String?> note = const Value.absent(),
                 Value<int> rev = const Value.absent(),
                 Value<bool> dirty = const Value.absent(),
+                Value<String?> photoType = const Value.absent(),
+                Value<String?> photoPath = const Value.absent(),
+                Value<String?> photoKey = const Value.absent(),
+                Value<String> photoState = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CheckinsCompanion(
                 clientId: clientId,
@@ -5264,6 +5471,10 @@ class $$CheckinsTableTableManager
                 note: note,
                 rev: rev,
                 dirty: dirty,
+                photoType: photoType,
+                photoPath: photoPath,
+                photoKey: photoKey,
+                photoState: photoState,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -5275,6 +5486,10 @@ class $$CheckinsTableTableManager
                 Value<String?> note = const Value.absent(),
                 Value<int> rev = const Value.absent(),
                 Value<bool> dirty = const Value.absent(),
+                Value<String?> photoType = const Value.absent(),
+                Value<String?> photoPath = const Value.absent(),
+                Value<String?> photoKey = const Value.absent(),
+                Value<String> photoState = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => CheckinsCompanion.insert(
                 clientId: clientId,
@@ -5284,6 +5499,10 @@ class $$CheckinsTableTableManager
                 note: note,
                 rev: rev,
                 dirty: dirty,
+                photoType: photoType,
+                photoPath: photoPath,
+                photoKey: photoKey,
+                photoState: photoState,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

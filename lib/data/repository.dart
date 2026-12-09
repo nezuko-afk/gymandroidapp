@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -10,6 +11,7 @@ import '../core/cookshare.dart';
 import '../core/templates.dart';
 import '../core/nutrition.dart';
 import 'api.dart';
+import 'photos.dart';
 import 'db.dart';
 
 class UnitOption {
@@ -38,10 +40,11 @@ class SyncResult {
 /// phone database and are pushed by [sync]; reads come from the database
 /// and are refreshed from the server when online.
 class Repository {
-  Repository(this.db, this.api);
+  Repository(this.db, this.api, {PutBytes? putBytes}) : _putBytes = putBytes ?? httpPutBytes;
 
   final AppDb db;
   final Api api;
+  final PutBytes _putBytes;
   static const _uuid = Uuid();
   Future<SyncResult>? _inFlight;
 
@@ -636,7 +639,15 @@ class Repository {
   Stream<List<Checkin>> watchCheckins() => db.watchCheckins();
 
   /// Saves this week's weigh-in (one per week: a second save edits it).
-  Future<void> saveCheckin({required String weekStart, required double weightKg, double? waistCm, String? note}) async {
+  /// A new [photoPath] (a file the app owns) is queued for upload on the next sync.
+  Future<void> saveCheckin({
+    required String weekStart,
+    required double weightKg,
+    double? waistCm,
+    String? note,
+    String? photoPath,
+    String? photoType,
+  }) async {
     final cur = await (db.select(db.checkins)..where((t) => t.weekStart.equals(weekStart))).getSingleOrNull();
     if (cur == null) {
       await db
@@ -648,6 +659,9 @@ class Repository {
               weightKg: weightKg,
               waistCm: Value(waistCm),
               note: Value(note),
+              photoType: Value(photoPath == null ? null : photoType),
+              photoPath: Value(photoPath),
+              photoState: Value(photoPath == null ? 'none' : 'pending'),
             ),
           );
     } else {
@@ -658,6 +672,11 @@ class Repository {
           note: Value(note),
           rev: Value(cur.rev + 1),
           dirty: const Value(true),
+          // A replaced photo goes up under a new key; the old one stays in the bucket.
+          photoType: photoPath == null ? const Value.absent() : Value(photoType),
+          photoPath: photoPath == null ? const Value.absent() : Value(photoPath),
+          photoKey: photoPath == null ? const Value.absent() : const Value(null),
+          photoState: photoPath == null ? const Value.absent() : const Value('pending'),
         ),
       );
     }
@@ -671,27 +690,62 @@ class Repository {
               ..limit(20))
             .get();
     if (rows.isEmpty) return false;
+    final ready = [for (final c in rows) await _uploadPhoto(c)];
     final res = await api.post('/sync', {
       'checkins': [
-        for (final c in rows)
+        for (final c in ready)
           {
             'client_id': c.clientId,
             'week_start': c.weekStart,
             'weight_kg': c.weightKg,
             if (c.waistCm != null) 'waist_cm': c.waistCm,
             if (c.note != null && c.note!.isNotEmpty) 'note': c.note,
+            if (c.photoState == 'uploaded' && c.photoKey != null) ...{
+              'photo_key': c.photoKey,
+              'photo_type': c.photoType,
+            },
           },
       ],
     }) as Map<String, dynamic>;
     await db.transaction(() async {
-      for (final c in rows) {
+      for (final c in ready) {
+        // A photo still waiting to upload keeps the row dirty so the next sync tries again.
         await (db.update(db.checkins)..where((t) => t.clientId.equals(c.clientId) & t.rev.equals(c.rev))).write(
-          const CheckinsCompanion(dirty: Value(false)),
+          CheckinsCompanion(dirty: Value(c.photoState == 'pending')),
         );
       }
     });
     await refreshMe();
     return res['targets_changed'] != null;
+  }
+
+  /// Uploads a queued photo straight to the bucket. Offline or any failure leaves it queued.
+  Future<Checkin> _uploadPhoto(Checkin c) async {
+    if (c.photoState != 'pending' || c.photoPath == null) return c;
+    final file = File(c.photoPath!);
+    if (!await file.exists()) {
+      await (db.update(db.checkins)..where((t) => t.clientId.equals(c.clientId))).write(
+        const CheckinsCompanion(photoState: Value('none'), photoPath: Value(null), photoType: Value(null)),
+      );
+      return c.copyWith(photoState: 'none', photoPath: const Value(null), photoType: const Value(null));
+    }
+    try {
+      final slot = await api.post('/photos/upload-url', {
+        'client_id': '${c.clientId}-${c.rev}',
+        'week_start': c.weekStart,
+        'photo_type': c.photoType ?? 'front',
+      }) as Map<String, dynamic>;
+      final headers = {for (final e in (slot['headers'] as Map).entries) '${e.key}': '${e.value}'};
+      final code = await _putBytes(Uri.parse('${slot['url']}'), headers, await file.readAsBytes());
+      if (code < 200 || code >= 300) return c;
+      final key = '${slot['key']}';
+      await (db.update(db.checkins)..where((t) => t.clientId.equals(c.clientId))).write(
+        CheckinsCompanion(photoKey: Value(key), photoState: const Value('uploaded')),
+      );
+      return c.copyWith(photoKey: Value(key), photoState: 'uploaded');
+    } on ApiException {
+      return c;
+    }
   }
 
   /// Pulls the server's check-ins (first run, reinstall, other phone).
@@ -718,6 +772,9 @@ class Repository {
                 weightKg: asDouble(j['weight_kg']),
                 waistCm: Value(j['waist_cm'] == null ? null : asDouble(j['waist_cm'])),
                 note: Value(j['note'] as String?),
+                photoKey: Value(j['photo_key'] as String?),
+                photoType: Value(j['photo_type'] as String?),
+                photoState: Value(j['photo_key'] == null ? 'none' : 'uploaded'),
                 dirty: const Value(false),
               ),
             );

@@ -148,6 +148,13 @@ class Checkins extends Table {
   IntColumn get rev => integer().withDefault(const Constant(0))();
   BoolColumn get dirty => boolean().withDefault(const Constant(true))();
 
+  /// 'front' | 'vein_forearm'. The picture itself is a file on the phone (`photoPath`) until it is
+  /// uploaded; then `photoKey` is its place in the cloud bucket. `photoState`: none | pending | uploaded.
+  TextColumn get photoType => text().nullable()();
+  TextColumn get photoPath => text().nullable()();
+  TextColumn get photoKey => text().nullable()();
+  TextColumn get photoState => text().withDefault(const Constant('none'))();
+
   @override
   Set<Column> get primaryKey => {clientId};
 }
@@ -166,7 +173,7 @@ class AppDb extends _$AppDb {
   AppDb([QueryExecutor? e]) : super(e ?? driftDatabase(name: 'bulkup'));
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -178,6 +185,12 @@ class AppDb extends _$AppDb {
       }
       if (from < 3) await m.createTable(checkins);
       if (from < 4) await m.createTable(mealTemplates);
+      if (from < 5 && from >= 3) {
+        await m.addColumn(checkins, checkins.photoType);
+        await m.addColumn(checkins, checkins.photoPath);
+        await m.addColumn(checkins, checkins.photoKey);
+        await m.addColumn(checkins, checkins.photoState);
+      }
     },
   );
 
